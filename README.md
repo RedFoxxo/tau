@@ -1,4 +1,4 @@
-# τ tau
+# τ tau 🦊
 
 τ = 2π. A fast, cohesive terminal workspace for the [pi](https://pi.dev) coding agent.
 
