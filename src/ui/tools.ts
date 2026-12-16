@@ -9,7 +9,7 @@
 // bash, read, edit…), so nothing is lost; Tau only replaces the shell around it.
 
 import type { Theme, ToolRendererResolver, ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { Container, Text, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
+import { Container, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { formatDuration, shortenPath } from "../core/format.ts";
 import type { Kit } from "./design.ts";
 
@@ -76,10 +76,10 @@ export function toolStatus(kit: Kit, s: StatusInput): string {
 	return parts.length > 0 ? `${icon} ${paint.dim(parts.join(" · "))}` : icon;
 }
 
-/** One row: marker, tool name, summary (cut to fit), status on the right edge. */
-export function toolRow(kit: Kit, name: string, summary: string, status: string, width: number): string {
+/** One row: marker (▾ when expanded), tool name, summary (cut to fit), status on the right edge. */
+export function toolRow(kit: Kit, name: string, summary: string, status: string, width: number, expanded = false): string {
 	const { paint } = kit;
-	const left = `${INDENT}${paint.dim("▸")} ${paint.muted(name.padEnd(NAME_WIDTH))} `;
+	const left = `${INDENT}${expanded ? paint.accent("▾") : paint.dim("▸")} ${paint.muted(name.padEnd(NAME_WIDTH))} `;
 	const right = status ? `  ${status}` : "";
 	const room = Math.max(0, width - visibleWidth(left) - visibleWidth(right));
 	const text = visibleWidth(summary) > room ? truncateToWidth(summary, room, "…") : summary;
@@ -190,6 +190,45 @@ export class ToolGroups {
 	}
 }
 
+/**
+ * An expanded tool's output, hung under its row so it reads as that row's:
+ *
+ *   ▾ bash   rg -n tau src                              ✓ 0.3s · 6 lines
+ *     │ $ rg -n tau src
+ *     │ src/tau.ts:12: …
+ *
+ * `header` lines (the full command for bash) come first. Empty lines at the
+ * edges of the tool's own output are dropped.
+ */
+export class OutputFrame implements Component {
+	private readonly kit: () => Kit;
+	private readonly inner: Component;
+	private readonly header: readonly string[];
+
+	constructor(kit: () => Kit, inner: Component, header: readonly string[] = []) {
+		this.kit = kit;
+		this.inner = inner;
+		this.header = header;
+	}
+
+	render(width: number): string[] {
+		const { paint } = this.kit();
+		const prefix = `${INDENT}  ${paint.dim("│")} `;
+		const room = Math.max(10, width - visibleWidth(prefix));
+		const head = this.header.flatMap((line) => wrapTextWithAnsi(paint.muted(line), room));
+		const body = this.inner.render(room);
+		let start = 0;
+		let end = body.length;
+		while (start < end && body[start]!.replace(/\x1b\[[0-9;]*m/g, "").trim() === "") start++;
+		while (end > start && body[end - 1]!.replace(/\x1b\[[0-9;]*m/g, "").trim() === "") end--;
+		return [...head, ...body.slice(start, end)].map((line) => `${prefix}${line}`);
+	}
+
+	invalidate(): void {
+		this.inner.invalidate?.();
+	}
+}
+
 /** Text or thinking pi draws between tool rows; empty parts draw nothing. */
 function isVisible(part: { type?: string; text?: string; thinking?: string } | undefined): boolean {
 	if (part?.type === "text") return part.text === undefined || part.text.trim() !== "";
@@ -233,7 +272,7 @@ export function compactToolRenderer(
 					line: (width) => {
 						const kit = kitFor(theme);
 						const status = { isPartial: !context.executionStarted || context.isPartial, isError: context.isError, durationMs: context.durationMs, lines: state.lines };
-						return toolRow(kit, toolName, summary, toolStatus(kit, status), width);
+						return toolRow(kit, toolName, summary, toolStatus(kit, status), width, context.expanded);
 					},
 					expanded: () => context.expanded,
 				});
@@ -243,9 +282,11 @@ export function compactToolRenderer(
 				(context.state as RowState).lines = resultLineCount(result as never);
 				if (!options.expanded) return new Container();
 				const own = base?.renderResult?.(result, options, theme, context);
-				if (own) return own;
 				const text = (result.content ?? []).map((c) => ("text" in c && typeof c.text === "string" ? c.text : "")).join("\n");
-				return new Text(kitFor(theme).paint.muted(text), 3, 0);
+				// The row cuts a long command; the expanded view starts with all of it.
+				const command = toolName === "bash" && typeof (context.args as Args)?.command === "string" ? ((context.args as Args).command as string) : undefined;
+				const header = command ? command.split("\n").map((line, i) => `${i === 0 ? "$" : " "} ${line}`) : [];
+				return new OutputFrame(() => kitFor(theme), own ?? new Text(kitFor(theme).paint.muted(text), 0, 0), header);
 			},
 		};
 	};

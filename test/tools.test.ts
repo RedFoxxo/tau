@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { getKit } from "../src/ui/design.ts";
-import { resultLineCount, ToolGroups, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
+import { OutputFrame, resultLineCount, ToolGroups, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -92,4 +92,18 @@ test("while a message streams, tool calls join their group at once; unfinished t
 	groups.addMessage([{ type: "text", text: "" }, { type: "toolCall", id: "c" }], { key: "m2" }); // it stayed empty
 	for (const id of ["a", "b", "c"]) groups.register(id, { line: () => `row ${id}`, expanded: () => false });
 	assert.deepEqual(groups.linesFor("a", 80), ["row a", "row b", "row c"], "repeated updates don't duplicate or split");
+});
+
+test("expanded output hangs under its row: indented, with a bar, no empty edges", () => {
+	const inner = { render: (w: number) => ["", `out ${w}`, "x".repeat(200), ""], invalidate() {} };
+	const lines = new OutputFrame(() => kit, inner, ["$ rg -n tau src"]).render(60).map(plain);
+	assert.match(lines[0]!, /^ {3}│ \$ rg -n tau src$/);
+	assert.match(lines[1]!, /^ {3}│ out 55$/, "the inner output gets the width left after the frame");
+	assert.ok(lines.every((l) => l.startsWith("   │ ")));
+	assert.ok(!lines.some((l) => l === "   │ "), "no empty first or last line");
+});
+
+test("an expanded row shows ▾ instead of ▸", () => {
+	assert.match(plain(toolRow(kit, "bash", "ls", "✓", 40, true)), /^ ▾ bash/);
+	assert.match(plain(toolRow(kit, "bash", "ls", "✓", 40)), /^ ▸ bash/);
 });
