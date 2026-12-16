@@ -3,7 +3,7 @@
 // above the box instead.
 //
 //    ~/Repos/SBP-RDA ·  develop                                 $0.12 ·  3:17
-//    Ready                         ████░░░░░░░░│░░░░░ 2% · 23k of 1M
+//    Ready                         ████░░░░░░░░│░░░░░ 2% · 23k/1M
 //
 // Row 1: where you are · what it costs (cost, prompt-cache time left).
 // Row 2: what Tau is doing (Ready / Working / Compacting) · how full the context is.
@@ -252,7 +252,7 @@ function seg(text: string, priority: number, paint: (t: string) => string): Segm
 
 
 /**
- * ████░░░░░░░│░░░ 42% · 420k of 1M
+ * ████░░░░░░░│░░░ 42% · 420k/1M
  * The amber │ marks where compaction triggers. Two segments, so narrow
  * terminals drop the token counts before the bar.
  */
@@ -274,7 +274,7 @@ function contextSegments(kit: Kit, context: ContextSnapshot, compactionAt: numbe
 	const used = context.tokens === null ? "?" : formatTokens(context.tokens);
 	return [
 		{ text: full, priority: 1, paint: (t) => (t === full ? `${bar.styled} ${pctPaint(pct)}` : pctPaint(t)) },
-		seg(`${used} of ${formatTokens(context.window)}`, 6, paint.dim),
+		seg(`${used}/${formatTokens(context.window)}`, 6, paint.dim),
 	];
 }
 

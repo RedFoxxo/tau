@@ -50,7 +50,7 @@ test("row 1 right side: subscription limits first, then cost, then cache", () =>
 
 test("row 2: status on the left; the context bar and its numbers on the right", () => {
 	const [, row2] = footerFor(liveState()).render(170).map(plain);
-	assert.match(row2!, new RegExp(`^ ${DOT}  Ready +[𜴳🯦┃]+ 42% · 420k of 1M$`, "u"));
+	assert.match(row2!, new RegExp(`^ ${DOT}  Ready +[𜴳🯦┃]+ 42% · 420k/1M$`, "u"));
 });
 
 test("the status word lines up under the path in every state", () => {
@@ -114,7 +114,7 @@ test("a narrow footer drops token numbers before the running jobs and servers", 
 	state.recap = { jobs: 1, services: 1, agents: 0 };
 	const row2 = plain(footerFor(state, defaultConfig(), () => 5_000).render(70)[1]!);
 	assert.match(row2, /1 job · \S 1 server/u, `kept: ${row2}`);
-	assert.doesNotMatch(row2, /420k of 1M/, "the details go first");
+	assert.doesNotMatch(row2, /420k\/1M/, "the details go first");
 });
 
 test("cache: a flame with the time left while warm, a snowflake once it went cold", () => {
