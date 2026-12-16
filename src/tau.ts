@@ -341,8 +341,9 @@ export default function tau(pi: ExtensionAPI) {
 			const e = entry as { type?: string; customType?: string; message?: { role?: string; content?: Array<{ type?: string; id?: string }> } };
 			if (e.type === "message" && e.message?.role === "assistant") toolGroups.addMessage(e.message.content);
 			else if (e.type === "message" && e.message?.role === "toolResult") continue;
-			// Only what is drawn between rows ends a group: other messages, Tau's headers, memory lines.
-			else if (e.type === "message" || (e.type === "custom" && (e.customType === TURN_ENTRY || e.customType?.startsWith("om.")))) toolGroups.breakRun();
+			// Only what is drawn between rows ends a group: other messages and Tau's answer headers
+			// (memory steps are hidden, so they don't).
+			else if (e.type === "message" || (e.type === "custom" && e.customType === TURN_ENTRY)) toolGroups.breakRun();
 		}
 		turnAt = undefined;
 		const loaded = loadConfig(configPath);

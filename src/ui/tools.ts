@@ -66,6 +66,23 @@ export interface StatusInput {
 	readonly lines?: number;
 }
 
+/**
+ * A row's status from pi's render context and Tau's row state. A row is
+ * running only while it has no result: rows restored from a session never
+ * start in this run, but they are done.
+ */
+export function rowStatus(
+	context: { readonly executionStarted: boolean; readonly isPartial: boolean; readonly isError: boolean; readonly durationMs: number | undefined },
+	state: { readonly lines?: number; readonly hasResult: boolean },
+): StatusInput {
+	return {
+		isPartial: context.isPartial || !state.hasResult,
+		isError: context.isError,
+		...(context.durationMs !== undefined ? { durationMs: context.durationMs } : {}),
+		...(state.lines !== undefined ? { lines: state.lines } : {}),
+	};
+}
+
 /** "running", "✓ 0.3s · 12 lines" or "✗ 1.2s". */
 export function toolStatus(kit: Kit, s: StatusInput): string {
 	const { paint, icons } = kit;
@@ -360,7 +377,7 @@ export function compactToolRenderer(
 				groups.register(context.toolCallId, {
 					line: (width, open) => {
 						const kit = kitFor(theme);
-						const status = { isPartial: !context.executionStarted || context.isPartial, isError: context.isError, durationMs: context.durationMs, lines: state.lines };
+						const status = rowStatus(context, { hasResult: state.output !== undefined, ...(state.lines !== undefined ? { lines: state.lines } : {}) });
 						return toolRow(kit, toolName, summary, toolStatus(kit, status), width, context.expanded || open);
 					},
 					expanded: () => context.expanded,

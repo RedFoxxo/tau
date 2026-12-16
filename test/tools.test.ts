@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { getKit } from "../src/ui/design.ts";
-import { OutputFrame, resultLineCount, ToolGroups, toolIcon, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
+import { OutputFrame, resultLineCount, rowStatus, ToolGroups, toolIcon, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -135,3 +135,14 @@ test("a click opens exactly the row it lands on, and its output appears right un
 	assert.equal(groups.toggle("d"), false, "nothing to open before there is a result");
 });
 
+
+test("a restored row with a result is done, not running (it never started in this run)", () => {
+	assert.deepEqual(rowStatus({ executionStarted: false, isPartial: false, isError: false, durationMs: 300 }, { lines: 2, hasResult: true }), {
+		isPartial: false,
+		isError: false,
+		durationMs: 300,
+		lines: 2,
+	});
+	assert.equal(rowStatus({ executionStarted: true, isPartial: true, isError: false, durationMs: undefined }, { hasResult: false }).isPartial, true, "streaming: running");
+	assert.equal(rowStatus({ executionStarted: false, isPartial: false, isError: false, durationMs: undefined }, { hasResult: false }).isPartial, true, "no result yet: running");
+});
