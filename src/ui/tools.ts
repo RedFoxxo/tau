@@ -262,9 +262,9 @@ export class ToolGroups {
 /**
  * An expanded tool's output, hung under its row so it reads as that row's:
  *
- *   ▾ bash   rg -n tau src                              ✓ 0.3s · 6 lines
- *     │ $ rg -n tau src
- *     │ src/tau.ts:12: …
+ *    bash   rg -n tau src                              ✓ 0.3s · 6 lines
+ *   │   $ rg -n tau src
+ *   │   src/tau.ts:12: …
  *
  * `header` lines (the full command for bash) come first. Empty lines at the
  * edges of the tool's own output are dropped.
@@ -282,7 +282,8 @@ export class OutputFrame implements Component {
 
 	render(width: number): string[] {
 		const { paint } = this.kit();
-		const prefix = `${INDENT}  ${paint.dim("│")} `;
+		// The bar under the tool's icon (column 1); the output starts where the summary does.
+		const prefix = `${INDENT}${paint.dim("│")}   `;
 		const room = Math.max(10, width - visibleWidth(prefix));
 		const head = this.header.flatMap((line) => wrapTextWithAnsi(paint.muted(line), room));
 		const body = this.inner.render(room);

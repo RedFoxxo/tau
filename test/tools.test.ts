@@ -97,10 +97,10 @@ test("while a message streams, tool calls join their group at once; unfinished t
 test("expanded output hangs under its row: indented, with a bar, no empty edges", () => {
 	const inner = { render: (w: number) => ["", `out ${w}`, "x".repeat(200), ""], invalidate() {} };
 	const lines = new OutputFrame(() => kit, inner, ["$ rg -n tau src"]).render(60).map(plain);
-	assert.match(lines[0]!, /^ {3}│ \$ rg -n tau src$/);
-	assert.match(lines[1]!, /^ {3}│ out 55$/, "the inner output gets the width left after the frame");
-	assert.ok(lines.every((l) => l.startsWith("   │ ")));
-	assert.ok(!lines.some((l) => l === "   │ "), "no empty first or last line");
+	assert.match(lines[0]!, /^ │ {3}\$ rg -n tau src$/, "the bar sits under the tool icon (column 1); the text stays in column 5");
+	assert.match(lines[1]!, /^ │ {3}out 55$/, "the inner output gets the width left after the frame");
+	assert.ok(lines.every((l) => l.startsWith(" │   ")));
+	assert.ok(!lines.some((l) => l.trimEnd() === " │"), "no empty first or last line");
 });
 
 test("each tool gets its own icon instead of an arrow; unknown tools a generic one", () => {
