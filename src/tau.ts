@@ -518,7 +518,7 @@ export default function tau(pi: ExtensionAPI) {
 			info: paint.accent,
 			dim: paint.dim,
 			bold: (s) => `\x1b[1m${s}\x1b[22m`,
-			codeBg: fx ? fx.bgAnsi(fx.palette.panelBg) : theme.getBgAnsi("customMessageBg"),
+			codeBg: fx ? fx.bgAnsi(fx.palette.codeBg) : theme.getBgAnsi("customMessageBg"),
 			highlight: (code, lang) => highlightCode(code, lang),
 			icons: nerd
 				? { note: "\uf449", warning: "\uf421", tip: "\uf400", user: "\uf4ff" }

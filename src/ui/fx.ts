@@ -24,6 +24,8 @@ export interface Palette {
 	readonly pillBg: Color;
 	readonly pillFg: Color;
 	readonly panelBg: Color;
+	/** Code blocks and inline code chips in the transcript. */
+	readonly codeBg: Color;
 	/** The brightest point of the shimmer. */
 	readonly glow: Color;
 }
@@ -40,6 +42,7 @@ const DARK: Palette = {
 	pillBg: oklchColor(0.32, 0.06, 275),
 	pillFg: oklchColor(0.9, 0.05, 230),
 	panelBg: oklchColor(0.21, 0.03, 275),
+	codeBg: oklchColor(0.28, 0.035, 265),
 	glow: oklchColor(0.97, 0.04, 220),
 };
 
@@ -55,6 +58,7 @@ const LIGHT: Palette = {
 	pillBg: oklchColor(0.9, 0.04, 275),
 	pillFg: oklchColor(0.32, 0.06, 275),
 	panelBg: oklchColor(0.96, 0.015, 275),
+	codeBg: oklchColor(0.93, 0.02, 265),
 	glow: oklchColor(0.35, 0.12, 270),
 };
 
