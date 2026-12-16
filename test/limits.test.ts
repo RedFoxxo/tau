@@ -1,33 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromAnthropicHeaders, fromAnthropicUsage, limitsText, mergeLimits } from "../src/integrations/limits.ts";
+import { fromAnthropicUsage, limitsText, mergeLimits, usageDue } from "../src/integrations/limits.ts";
 import { getKit } from "../src/ui/design.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const kit = getKit(fakeTheme(), "nova", "nerd");
 const NOW = 1_800_000_000_000;
-
-test("headers: 5-hour and 7-day utilization with their resets (fractions or percents)", () => {
-	const limits = fromAnthropicHeaders(
-		{
-			"anthropic-ratelimit-unified-5h-utilization": "0.34",
-			"anthropic-ratelimit-unified-5h-reset": String(NOW / 1000 + 3_600),
-			"anthropic-ratelimit-unified-7d-utilization": "61",
-			"anthropic-ratelimit-unified-7d-reset": String(NOW / 1000 + 86_400 * 3),
-			"content-type": "text/event-stream",
-		},
-		NOW,
-	);
-	assert.deepEqual(limits, {
-		observedAt: NOW,
-		windows: [
-			{ key: "5h", used: 34, resetsAt: NOW + 3_600_000 },
-			{ key: "7d", used: 61, resetsAt: NOW + 86_400_000 * 3 },
-		],
-	});
-	assert.equal(fromAnthropicHeaders({ "content-type": "x" }, NOW), undefined, "API keys get no such headers");
-});
 
 test("usage endpoint: five_hour and seven_day, null buckets skipped", () => {
 	const limits = fromAnthropicUsage(
@@ -60,4 +39,11 @@ test("footer text: quiet below 80 %, the reset time once a window is nearly full
 test("a window whose reset has passed starts again from 0 %", () => {
 	const limits = { observedAt: NOW - 10_000_000, windows: [{ key: "5h" as const, used: 88, resetsAt: NOW - 1 }] };
 	assert.equal(plain(limitsText(kit, limits, NOW)), "5h 0%");
+});
+
+test("the usage endpoint is asked at most once a minute after answers, and on every 5-minute tick", () => {
+	assert.equal(usageDue(undefined, NOW, "answer"), true, "never asked: ask");
+	assert.equal(usageDue(NOW - 30_000, NOW, "answer"), false, "asked 30 s ago: wait");
+	assert.equal(usageDue(NOW - 61_000, NOW, "answer"), true);
+	assert.equal(usageDue(NOW - 30_000, NOW, "tick"), true, "the 5-minute tick always asks");
 });

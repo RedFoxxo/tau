@@ -1,14 +1,12 @@
 // Claude subscription limits (Pro/Max): how much of the 5-hour and 7-day
-// windows is used. Two sources, both undocumented by Anthropic and read
-// defensively (anything unexpected means "no reading"):
+// windows is used, from GET https://api.anthropic.com/api/oauth/usage, the
+// endpoint Claude Code's /usage reads (undocumented; read defensively). It is
+// asked for the current model's login, so the reading is always that
+// account's. The anthropic-ratelimit-unified-* response headers are not used:
+// pi does not say which provider a response came from, and other extensions
+// (observational memory's Haiku calls) may use another login.
 //
-//  - the anthropic-ratelimit-unified-* headers on every answer (free), and
-//  - GET https://api.anthropic.com/api/oauth/usage, the endpoint Claude Code's
-//    /usage reads, polled every few minutes so limits show before the first
-//    answer.
-//
-// Utilization comes as a fraction (0..1) in headers and a percent (0..100)
-// from the endpoint; both become a percent here.
+// Utilization comes as a percent (0..100).
 
 import type { Kit } from "../ui/design.ts";
 
@@ -32,25 +30,19 @@ export const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 export const USAGE_HEADERS = { "anthropic-beta": "oauth-2025-04-20" } as const;
 /** How often the usage endpoint is asked: it is shared with Claude Code, so gently. */
 export const USAGE_POLL_MS = 5 * 60_000;
+/** After an answer, ask again at most this often. */
+export const USAGE_AFTER_ANSWER_MS = 60_000;
+
+/**
+ * Whether to ask the usage endpoint now: always on the 5-minute tick, after
+ * an answer only when the last ask is over a minute old.
+ */
+export function usageDue(lastAskedAt: number | undefined, now: number, reason: "tick" | "answer"): boolean {
+	return reason === "tick" || lastAskedAt === undefined || now - lastAskedAt >= USAGE_AFTER_ANSWER_MS;
+}
 
 const WARN = 80;
 const HIGH = 95;
-
-/** Limits from one answer's response headers, or undefined when it carries none (API keys). */
-export function fromAnthropicHeaders(headers: Readonly<Record<string, string>>, now: number): Limits | undefined {
-	const windows: LimitWindow[] = [];
-	for (const key of ["5h", "7d"] as const) {
-		const raw = Number.parseFloat(headers[`anthropic-ratelimit-unified-${key}-utilization`] ?? "");
-		if (!Number.isFinite(raw)) continue;
-		const reset = Number.parseFloat(headers[`anthropic-ratelimit-unified-${key}-reset`] ?? "");
-		windows.push({
-			key,
-			used: raw <= 1 ? raw * 100 : raw,
-			...(Number.isFinite(reset) ? { resetsAt: reset < 1e12 ? reset * 1000 : reset } : {}),
-		});
-	}
-	return windows.length > 0 ? { observedAt: now, windows } : undefined;
-}
 
 /** Limits from the usage endpoint's JSON, or undefined when it is not what we expect. */
 export function fromAnthropicUsage(json: unknown, now: number): Limits | undefined {

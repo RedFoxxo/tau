@@ -18,7 +18,7 @@ import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
-import { fromAnthropicHeaders, fromAnthropicUsage, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, type Limits } from "./integrations/limits.ts";
+import { fromAnthropicUsage, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, usageDue, type Limits } from "./integrations/limits.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent, type MemoryEvent } from "./integrations/memory.ts";
 import { SubagentsClient } from "./integrations/subagents.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
@@ -457,6 +457,7 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_settled", (_event, ctx) => {
+		void pollUsage(ctx, "answer");
 		if (turnAt !== undefined && turnHeaderSaved) {
 			const durationMs = Date.now() - turnAt;
 			turnTimes.set(turnAt, durationMs);
@@ -479,15 +480,7 @@ export default function tau(pi: ExtensionAPI) {
 		state.bump();
 	});
 
-	// Claude subscription limits from every answer's headers (free).
-	pi.on("after_provider_response", (event, ctx) => {
-		const provider = claudeSubscription(ctx);
-		if (!provider) return;
-		const reading = fromAnthropicHeaders(event.headers, Date.now());
-		if (!reading) return;
-		limitsByProvider.set(provider, mergeLimits(limitsByProvider.get(provider), reading));
-		showLimits(ctx);
-	});
+
 
 	pi.on("thinking_level_select", (_event, ctx) => {
 		snapshotModel(ctx);
@@ -613,6 +606,8 @@ export default function tau(pi: ExtensionAPI) {
 	let usageTimer: ReturnType<typeof setInterval> | undefined;
 	/** No usage requests before this time (Date.now), after a 429 or an error. */
 	let usagePausedUntil = 0;
+	/** When the usage endpoint was last asked, per provider. */
+	const usageAskedAt = new Map<string, number>();
 
 	/** The provider id when the current model runs on a Claude subscription login, else undefined. */
 	const claudeSubscription = (ctx: ExtensionContext): string | undefined => {
@@ -632,9 +627,11 @@ export default function tau(pi: ExtensionAPI) {
 	};
 
 	/** Asks the usage endpoint (what Claude Code's /usage reads); quiet on any failure. */
-	const pollUsage = async (ctx: ExtensionContext) => {
+	const pollUsage = async (ctx: ExtensionContext, reason: "tick" | "answer" = "tick") => {
 		const provider = claudeSubscription(ctx);
 		if (!provider || Date.now() < usagePausedUntil) return;
+		if (!usageDue(usageAskedAt.get(provider), Date.now(), reason)) return;
+		usageAskedAt.set(provider, Date.now());
 		try {
 			const token = await ctx.modelRegistry.getApiKeyForProvider(provider);
 			if (!token) return;
