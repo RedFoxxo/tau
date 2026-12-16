@@ -76,7 +76,7 @@ test("while working: spinner, Working, elapsed time and how to stop", () => {
 	const state = liveState();
 	state.runStartedAt = 0;
 	const [, row2] = footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain);
-	assert.match(row2!, /^ \uf111  Working 0:42 · esc twice to stop +[𜴳🯦┃]+ 42%/u);
+	assert.match(row2!, /^ \uf111  Working 0:42 +[𜴳🯦┃]+ 42%/u, "no standing Esc hint");
 	state.runStartedAt = null;
 	state.compactingSince = 40_000;
 	state.bump();
@@ -91,14 +91,23 @@ test("the working line animates: light moves across the word over time", () => {
 	assert.notEqual(at(0), at(90), "different colours");
 });
 
-test("after the first Esc the hint says to press it again", () => {
+test("only after the first Esc a hint says to press it again", () => {
 	const state = liveState();
 	state.runStartedAt = 0;
 	state.escArmedUntil = 1_000_000 + 1_000; // wallNow in fixtures is 1_000_000
 	assert.match(plain(footerFor(state, defaultConfig(), () => 5_000).render(170)[1]!), /esc again to stop/);
 	state.escArmedUntil = 0;
 	state.bump();
-	assert.match(plain(footerFor(state, defaultConfig(), () => 5_000).render(170)[1]!), /esc twice to stop/);
+	assert.doesNotMatch(plain(footerFor(state, defaultConfig(), () => 5_000).render(170)[1]!), /esc/);
+});
+
+test("a narrow footer drops token numbers before the running jobs and servers", () => {
+	const state = liveState();
+	state.runStartedAt = 0;
+	state.recap = { jobs: 1, services: 1, agents: 0 };
+	const row2 = plain(footerFor(state, defaultConfig(), () => 5_000).render(70)[1]!);
+	assert.match(row2, /1 job · \S 1 server/u, `kept: ${row2}`);
+	assert.doesNotMatch(row2, /420k of 1M/, "the details go first");
 });
 
 test("cache: a flame with the time left while warm, a snowflake once it went cold", () => {

@@ -115,22 +115,27 @@ export interface RowView {
 }
 
 export class ToolGroups {
-	/** Each tool call's group: the side-by-side calls of one assistant message, in order. */
+	/** Each tool call's group: calls drawn right after each other, in order (shared, growing array). */
 	private readonly groupOf = new Map<string, readonly string[]>();
 	private readonly rows = new Map<string, RowView>();
+	/** The group being built; it continues into the next assistant message until something visible comes between. */
+	private run: string[] = [];
 
-	/** Learns the groups from an assistant message's content. */
-	addMessage(content: ReadonlyArray<{ type?: string; id?: string }> | undefined): void {
-		let run: string[] = [];
-		const flush = () => {
-			if (run.length > 1) for (const id of run) this.groupOf.set(id, run);
-			run = [];
-		};
+	/** Learns the groups from an assistant message's content, in the order pi draws it. */
+	addMessage(content: ReadonlyArray<{ type?: string; id?: string; text?: string; thinking?: string }> | undefined): void {
 		for (const part of content ?? []) {
-			if (part?.type === "toolCall" && typeof part.id === "string") run.push(part.id);
-			else flush();
+			if (part?.type === "toolCall" && typeof part.id === "string") {
+				this.run.push(part.id);
+				this.groupOf.set(part.id, this.run);
+			} else if (isVisible(part)) {
+				this.breakRun();
+			}
 		}
-		flush();
+	}
+
+	/** Something visible was drawn (the user's message, a notice): the next tool call starts a new group. */
+	breakRun(): void {
+		this.run = [];
 	}
 
 	register(id: string, view: RowView): void {
@@ -140,6 +145,7 @@ export class ToolGroups {
 	clear(): void {
 		this.groupOf.clear();
 		this.rows.clear();
+		this.run = [];
 	}
 
 	/** The lines the row `id` draws: its run when it leads one, nothing when another row draws it. */
@@ -159,6 +165,13 @@ export class ToolGroups {
 		}
 		return out;
 	}
+}
+
+/** Text or thinking pi draws between tool rows; empty parts draw nothing. */
+function isVisible(part: { type?: string; text?: string; thinking?: string } | undefined): boolean {
+	if (part?.type === "text") return part.text === undefined || part.text.trim() !== "";
+	if (part?.type === "thinking") return part.thinking === undefined || part.thinking.trim() !== "";
+	return part !== undefined;
 }
 
 /** The call line(s) of one tool row, as decided by the groups at render time. */

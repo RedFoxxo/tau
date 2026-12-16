@@ -156,16 +156,17 @@ function recapSegments(kit: Kit, recap: LiveState["recap"]): Segment[] {
 	const { icons, gap, paint } = kit;
 	const out: Segment[] = [];
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-	if (recap.agents > 0) out.push(seg(`${icons.agent}${gap(icons.agent)}${plural(recap.agents, "agent")}`, 5, paint.muted));
-	if (recap.jobs > 0) out.push(seg(`${icons.running}${gap(icons.running)}${plural(recap.jobs, "job")}`, 5, paint.muted));
-	if (recap.services > 0) out.push(seg(`${icons.todoActive}${gap(icons.todoActive)}${plural(recap.services, "server")}`, 5, paint.muted));
+	// Essential (priority 3): narrow terminals drop token numbers first, never what is running.
+	if (recap.agents > 0) out.push(seg(`${icons.agent}${gap(icons.agent)}${plural(recap.agents, "agent")}`, 3, paint.muted));
+	if (recap.jobs > 0) out.push(seg(`${icons.running}${gap(icons.running)}${plural(recap.jobs, "job")}`, 3, paint.muted));
+	if (recap.services > 0) out.push(seg(`${icons.todoActive}${gap(icons.todoActive)}${plural(recap.services, "server")}`, 3, paint.muted));
 	return out;
 }
 
 /**
  * ●  Ready                                 calm: a green dot, a grey word
- * ●  Working 0:12 · esc twice to stop      the dot breathes, light sweeps across "Working"
- * ●  Working 0:12 · esc again to stop      after the first Esc (amber)
+ * ●  Working 0:12                         the dot breathes, light sweeps across "Working"
+ * ●  Working 0:12 · esc again to stop      only after the first Esc (amber)
  * ●  Compacting 0:03                       the same motion in amber
  *
  * One dot in every state (only its colour changes), followed by the folder
@@ -182,7 +183,8 @@ function activitySegment(kit: Kit, activity: Activity, frame: number, doubleEsca
 	const working = activity.kind === "working";
 	const label = working ? "Working" : "Compacting";
 	const clock = formatClock(activity.elapsedMs);
-	const hint = !working ? "" : armed ? " · esc again to stop" : doubleEscape ? " · esc twice to stop" : " · esc to stop";
+	// No standing hint: only after the first Esc (when a second one is needed) say so.
+	const hint = working && armed && doubleEscape ? " · esc again to stop" : "";
 	const hintPaint = armed ? paint.warning : paint.dim;
 
 	if (fx) {

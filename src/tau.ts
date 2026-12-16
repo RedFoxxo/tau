@@ -332,8 +332,11 @@ export default function tau(pi: ExtensionAPI) {
 		turnTimes = turnDurations(ctx.sessionManager.getEntries());
 		toolGroups.clear();
 		for (const entry of ctx.sessionManager.getBranch()) {
-			const m = (entry as { type?: string; message?: { role?: string; content?: Array<{ type?: string; id?: string }> } }).message;
-			if ((entry as { type?: string }).type === "message" && m?.role === "assistant") toolGroups.addMessage(m.content);
+			const e = entry as { type?: string; customType?: string; message?: { role?: string; content?: Array<{ type?: string; id?: string }> } };
+			if (e.type === "message" && e.message?.role === "assistant") toolGroups.addMessage(e.message.content);
+			else if (e.type === "message" && e.message?.role === "toolResult") continue;
+			// Only what is drawn between rows ends a group: other messages, Tau's headers, memory lines.
+			else if (e.type === "message" || (e.type === "custom" && (e.customType === TURN_ENTRY || e.customType?.startsWith("om.")))) toolGroups.breakRun();
 		}
 		turnAt = undefined;
 		const loaded = loadConfig(configPath);
@@ -395,7 +398,10 @@ export default function tau(pi: ExtensionAPI) {
 
 	pi.on("message_end", (event, ctx) => {
 		const message = event.message as AssistantLike;
-		if (message.role !== "assistant") return;
+		if (message.role !== "assistant") {
+			if (message.role !== "toolResult") toolGroups.breakRun(); // the user's message or a notice sits between
+			return;
+		}
 		toolGroups.addMessage((event.message as { content?: Array<{ type?: string; id?: string }> }).content);
 		tracker.messageEnd(performance.now(), message.usage?.output ?? 0);
 		state.ledger.add(message.usage);

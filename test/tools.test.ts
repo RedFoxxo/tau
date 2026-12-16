@@ -61,6 +61,20 @@ test("rows outside any known message draw themselves", () => {
 	assert.deepEqual(groups.linesFor("unknown", 80), []);
 });
 
+test("rows right after each other group across messages, until something visible comes between", () => {
+	const groups = new ToolGroups();
+	groups.addMessage([{ type: "toolCall", id: "a" }]);
+	groups.addMessage([{ type: "toolCall", id: "b" }]); // next message, nothing drawn in between
+	groups.addMessage([{ type: "thinking", thinking: "hmm" }, { type: "toolCall", id: "c" }]);
+	groups.addMessage([{ type: "toolCall", id: "d" }]);
+	groups.breakRun(); // the user's message
+	groups.addMessage([{ type: "toolCall", id: "e" }]);
+	for (const id of ["a", "b", "c", "d", "e"]) groups.register(id, { line: () => `row ${id}`, expanded: () => false });
+	assert.deepEqual(groups.linesFor("a", 80), ["row a", "row b"]);
+	assert.deepEqual(groups.linesFor("c", 80), ["row c", "row d"]);
+	assert.deepEqual(groups.linesFor("e", 80), ["row e"]);
+});
+
 test("only side-by-side tool calls form a group", () => {
 	const groups = new ToolGroups();
 	groups.addMessage([{ type: "toolCall", id: "a" }, { type: "text" }, { type: "toolCall", id: "b" }]);
