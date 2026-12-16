@@ -58,6 +58,8 @@ export interface UsageCacheEntry {
 	readonly askedAt?: number;
 	/** No window asks before this time (after a 429 or an error). */
 	readonly pausedUntil?: number;
+	/** The login's organisation id, learned from answer headers (see LimitsRouter). */
+	readonly org?: string;
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -81,6 +83,7 @@ export function usageCacheEntry(file: unknown, provider: string): UsageCacheEntr
 		...(isNum(raw.askedAt) ? { askedAt: raw.askedAt } : {}),
 		...(limits ? { limits } : {}),
 		...(isNum(raw.pausedUntil) ? { pausedUntil: raw.pausedUntil } : {}),
+		...(typeof raw.org === "string" && raw.org ? { org: raw.org } : {}),
 	};
 }
 
@@ -141,4 +144,79 @@ function untilReset(ms: number): string {
 	const minutes = Math.max(0, Math.ceil(ms / 60_000));
 	if (minutes >= 24 * 60) return `${Math.floor(minutes / (24 * 60))}d`;
 	return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** Limits from one answer's response headers (fractions), or undefined when it carries none (API keys). */
+export function fromAnthropicHeaders(headers: Readonly<Record<string, string>>, now: number): Limits | undefined {
+	const windows: LimitWindow[] = [];
+	for (const key of ["5h", "7d"] as const) {
+		const raw = Number.parseFloat(headers[`anthropic-ratelimit-unified-${key}-utilization`] ?? "");
+		if (!Number.isFinite(raw)) continue;
+		const reset = Number.parseFloat(headers[`anthropic-ratelimit-unified-${key}-reset`] ?? "");
+		windows.push({
+			key,
+			used: Math.round(raw * 10_000) / 100,
+			...(Number.isFinite(reset) ? { resetsAt: reset < 1e12 ? reset * 1000 : reset } : {}),
+		});
+	}
+	return windows.length > 0 ? { observedAt: now, windows } : undefined;
+}
+
+export const ORG_HEADER = "anthropic-organization-id";
+/** A request without an answer after this long no longer counts as open. */
+const OPEN_REQUEST_MS = 120_000;
+
+/**
+ * Sorts the limits in answer headers by account. pi does not say which login
+ * a response came from, and two logins (say team and personal) can answer in
+ * one session, so readings are kept per organisation (a response header).
+ * Which organisation a login belongs to is learned when a lone request is
+ * open: its response headers come first, then a stream event that names the
+ * provider and model.
+ */
+export class LimitsRouter {
+	private open: { model: string | undefined; at: number }[] = [];
+	private pending: { org: string; model: string | undefined } | undefined;
+	private readonly orgs = new Map<string, string>();
+	private readonly readings = new Map<string, Limits>();
+
+	request(model: string | undefined, now: number): void {
+		this.open = this.open.filter((r) => now - r.at < OPEN_REQUEST_MS);
+		this.open.push({ model, at: now });
+	}
+
+	/** Stores the reading under its organisation; returns it, if any. */
+	response(headers: Readonly<Record<string, string>>, now: number): { org: string; limits: Limits } | undefined {
+		const lone = this.open.length === 1 ? this.open[0] : undefined;
+		this.open.shift();
+		const org = headers[ORG_HEADER];
+		const limits = fromAnthropicHeaders(headers, now);
+		this.pending = org && lone ? { org, model: lone.model } : undefined;
+		if (!org || !limits) return undefined;
+		const merged = mergeLimits(this.readings.get(org), limits);
+		this.readings.set(org, merged);
+		return { org, limits: merged };
+	}
+
+	/** True when this event taught which organisation the provider belongs to. */
+	stream(provider: string, model: string): boolean {
+		const pending = this.pending;
+		if (!pending || (pending.model !== undefined && pending.model !== model)) return false;
+		this.pending = undefined;
+		this.orgs.set(provider, pending.org);
+		return true;
+	}
+
+	orgFor(provider: string): string | undefined {
+		return this.orgs.get(provider);
+	}
+
+	setOrg(provider: string, org: string): void {
+		this.orgs.set(provider, org);
+	}
+
+	limitsFor(provider: string): Limits | undefined {
+		const org = this.orgs.get(provider);
+		return org ? this.readings.get(org) : undefined;
+	}
 }

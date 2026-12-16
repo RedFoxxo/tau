@@ -33,6 +33,9 @@
   limits, cost and cache to a right-aligned row of their own (three rows).
 - /tau drops dismissed settings (spinner/context bar in the box, footer model,
   status line, details row, extension statuses); they keep their defaults.
+- Claude limits update live from every answer's headers, sorted by account
+  (organisation), so a second login never mixes in; the usage endpoint is only
+  asked when no window has a reading from the last 5 minutes.
 - Claude limits are shared by all pi windows through ~/.pi/agent/tau-usage.json:
   one window asks the usage endpoint, all show the reading, a reload shows the
   last one at once, and a 429 pauses every window instead of hiding the limits.

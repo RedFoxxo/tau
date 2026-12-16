@@ -19,7 +19,7 @@ import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
-import { fromAnthropicUsage, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, usageCacheEntry, usageDue, withUsageCacheEntry, type Limits, type UsageCacheEntry } from "./integrations/limits.ts";
+import { fromAnthropicUsage, LimitsRouter, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, usageCacheEntry, usageDue, withUsageCacheEntry, type Limits, type UsageCacheEntry } from "./integrations/limits.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent, type MemoryEvent } from "./integrations/memory.ts";
 import { SubagentsClient } from "./integrations/subagents.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
@@ -544,7 +544,6 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_settled", (_event, ctx) => {
-		void pollUsage(ctx, "answer");
 		if (turnAt !== undefined && turnHeaderSaved) {
 			const durationMs = Date.now() - turnAt;
 			turnTimes.set(turnAt, durationMs);
@@ -741,18 +740,49 @@ export default function tau(pi: ExtensionAPI) {
 		state.bump();
 	};
 
-	/** Asks the usage endpoint (what Claude Code's /usage reads); quiet on any failure. */
-	const pollUsage = async (ctx: ExtensionContext, reason: "tick" | "answer" = "tick") => {
+	// Every Claude answer carries its account's limits in its headers: free and live.
+	// They are sorted by organisation, so a second login (the memory extension's) never mixes in.
+	const limitsRouter = new LimitsRouter();
+	const takeHeaderLimits = (ctx: ExtensionContext) => {
+		const provider = claudeSubscription(ctx);
+		const reading = provider ? limitsRouter.limitsFor(provider) : undefined;
+		if (!provider || !reading) return;
+		const merged = mergeLimits(limitsByProvider.get(provider), reading);
+		limitsByProvider.set(provider, merged);
+		updateUsageFile(provider, { limits: merged });
+		showLimits(ctx);
+	};
+	pi.on("before_provider_request", (event) => {
+		const model = (event.payload as { model?: unknown } | undefined)?.model;
+		limitsRouter.request(typeof model === "string" ? model : undefined, Date.now());
+	});
+	pi.on("after_provider_response", (event, ctx) => {
+		if (limitsRouter.response(event.headers, Date.now())) takeHeaderLimits(ctx);
+	});
+	pi.on("provider_stream_event", (event, ctx) => {
+		if (!limitsRouter.stream(event.provider, event.model)) return;
+		const org = limitsRouter.orgFor(event.provider);
+		if (org) updateUsageFile(event.provider, { org });
+		takeHeaderLimits(ctx);
+	});
+
+	/**
+	 * Asks the usage endpoint (what Claude Code's /usage reads) when no window has a
+	 * fresh reading, e.g. before a new window's first answer; quiet on any failure.
+	 */
+	const pollUsage = async (ctx: ExtensionContext) => {
 		const provider = claudeSubscription(ctx);
 		if (!provider) return;
 		// Another window's reading first: shown at once, and maybe no need to ask.
 		const shared = usageCacheEntry(readUsageFile(), provider);
+		if (shared.org && !limitsRouter.orgFor(provider)) limitsRouter.setOrg(provider, shared.org);
 		if (shared.limits) {
 			limitsByProvider.set(provider, mergeLimits(limitsByProvider.get(provider), shared.limits));
 			showLimits(ctx);
 		}
 		const now = Date.now();
-		if (now < (shared.pausedUntil ?? 0) || !usageDue(shared.askedAt, now, reason)) return;
+		const fresh = (limitsByProvider.get(provider)?.observedAt ?? 0) > now - USAGE_POLL_MS;
+		if (fresh || now < (shared.pausedUntil ?? 0) || !usageDue(shared.askedAt, now, "tick")) return;
 		updateUsageFile(provider, { askedAt: now });
 		try {
 			const token = await ctx.modelRegistry.getApiKeyForProvider(provider);

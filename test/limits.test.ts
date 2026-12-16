@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromAnthropicUsage, limitsText, mergeLimits, usageCacheEntry, usageDue, withUsageCacheEntry } from "../src/integrations/limits.ts";
+import { fromAnthropicHeaders, fromAnthropicUsage, LimitsRouter, limitsText, mergeLimits, usageCacheEntry, usageDue, withUsageCacheEntry } from "../src/integrations/limits.ts";
 import { getKit } from "../src/ui/design.ts";
 import { fakeTheme } from "./fixtures.ts";
 
@@ -63,4 +63,61 @@ test("usage cache shared by all pi windows: one entry per login, last reading, w
 	assert.deepEqual(usageCacheEntry(JSON.parse(JSON.stringify(file)), "anthropic-team").limits, reading);
 	assert.deepEqual(usageCacheEntry({ "anthropic-team": { askedAt: "x", limits: { windows: 3 } } }, "anthropic-team"), {});
 	assert.deepEqual(usageCacheEntry("garbage", "anthropic-team"), {});
+	assert.equal(usageCacheEntry(withUsageCacheEntry(file, "anthropic-team", { org: "cc42" }), "anthropic-team").org, "cc42");
+});
+
+test("answer headers: fractions become percents, reset seconds become ms", () => {
+	const limits = fromAnthropicHeaders(
+		{
+			"anthropic-ratelimit-unified-5h-utilization": "0.35",
+			"anthropic-ratelimit-unified-5h-reset": "1800003600",
+			"anthropic-ratelimit-unified-7d-utilization": "1",
+		},
+		NOW,
+	);
+	assert.deepEqual(limits, { observedAt: NOW, windows: [{ key: "5h", used: 35, resetsAt: 1_800_003_600_000 }, { key: "7d", used: 100 }] });
+	assert.equal(fromAnthropicHeaders({ "content-type": "text/event-stream" }, NOW), undefined, "API keys: no reading");
+});
+
+const TEAM = "cc420278-team";
+const PERSONAL = "081986d4-personal";
+const headers = (org: string, five: string) => ({ "anthropic-organization-id": org, "anthropic-ratelimit-unified-5h-utilization": five });
+
+test("limits router: learns a login's organisation from a lone request, then shows only that organisation's readings", () => {
+	const router = new LimitsRouter();
+	router.request("claude-opus-5-5", NOW);
+	router.response(headers(TEAM, "0.35"), NOW);
+	assert.equal(router.limitsFor("anthropic-team"), undefined, "organisation not known yet");
+	assert.equal(router.stream("anthropic-team", "claude-opus-5-5"), true, "learned");
+	assert.equal(router.orgFor("anthropic-team"), TEAM);
+	assert.equal(router.limitsFor("anthropic-team")?.windows[0]?.used, 35);
+	// The memory extension's Haiku call on the personal login: stored under its own organisation.
+	router.request("claude-haiku-5-5", NOW + 1);
+	router.response(headers(PERSONAL, "0.07"), NOW + 1);
+	router.stream("anthropic", "claude-haiku-5-5");
+	assert.equal(router.limitsFor("anthropic-team")?.windows[0]?.used, 35, "never mixed with the other login");
+	assert.equal(router.limitsFor("anthropic")?.windows[0]?.used, 7);
+});
+
+test("limits router: overlapping requests teach nothing, but their readings still count once the organisation is known", () => {
+	const router = new LimitsRouter();
+	router.request("claude-opus-5-5", NOW);
+	router.request("claude-haiku-5-5", NOW);
+	router.response(headers(PERSONAL, "0.07"), NOW);
+	assert.equal(router.stream("anthropic-team", "claude-opus-5-5"), false, "two in flight: unknown whose headers these were");
+	assert.equal(router.orgFor("anthropic-team"), undefined);
+	router.setOrg("anthropic", PERSONAL); // e.g. from the shared file
+	assert.equal(router.limitsFor("anthropic")?.windows[0]?.used, 7);
+	// A request that never got an answer stops counting after two minutes.
+	router.request("claude-opus-5-5", NOW + 200_000);
+	router.response(headers(TEAM, "0.36"), NOW + 200_000);
+	assert.equal(router.stream("anthropic-team", "claude-opus-5-5"), true);
+});
+
+test("limits router: the stream event must be for the model of the lone request", () => {
+	const router = new LimitsRouter();
+	router.request("claude-opus-5-5", NOW);
+	router.response(headers(TEAM, "0.35"), NOW);
+	assert.equal(router.stream("anthropic", "claude-haiku-5-5"), false, "an earlier stream still running");
+	assert.equal(router.stream("anthropic-team", "claude-opus-5-5"), true);
 });
