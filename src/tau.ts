@@ -18,6 +18,7 @@ import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
+import { fromAnthropicHeaders, fromAnthropicUsage, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, type Limits } from "./integrations/limits.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent } from "./integrations/memory.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
 import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
@@ -330,6 +331,7 @@ export default function tau(pi: ExtensionAPI) {
 
 	pi.on("session_start", (_event, ctx) => {
 		turnTimes = turnDurations(ctx.sessionManager.getEntries());
+		if (isTui(ctx)) startUsagePolling(ctx);
 		toolGroups.clear();
 		for (const entry of ctx.sessionManager.getBranch()) {
 			const e = entry as { type?: string; customType?: string; message?: { role?: string; content?: Array<{ type?: string; id?: string }> } };
@@ -363,6 +365,7 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_shutdown", () => {
+		stopUsagePolling();
 		stopTicker();
 		bgTasks?.dispose();
 		bgTasks = undefined;
@@ -450,7 +453,19 @@ export default function tau(pi: ExtensionAPI) {
 	pi.on("model_select", (_event, ctx) => {
 		snapshotModel(ctx);
 		snapshotContext(ctx);
+		showLimits(ctx);
+		void pollUsage(ctx);
 		state.bump();
+	});
+
+	// Claude subscription limits from every answer's headers (free).
+	pi.on("after_provider_response", (event, ctx) => {
+		const provider = claudeSubscription(ctx);
+		if (!provider) return;
+		const reading = fromAnthropicHeaders(event.headers, Date.now());
+		if (!reading) return;
+		limitsByProvider.set(provider, mergeLimits(limitsByProvider.get(provider), reading));
+		showLimits(ctx);
 	});
 
 	pi.on("thinking_level_select", (_event, ctx) => {
@@ -552,6 +567,67 @@ export default function tau(pi: ExtensionAPI) {
 	);
 
 	pi.registerToolRenderer(compactToolRenderer((theme) => getKit(theme, config.preset, config.icons), home, () => config.enabled, toolGroups));
+
+	// ---- Claude subscription limits -------------------------------------------
+
+	const limitsByProvider = new Map<string, Limits>();
+	let usageTimer: ReturnType<typeof setInterval> | undefined;
+	/** No usage requests before this time (Date.now), after a 429 or an error. */
+	let usagePausedUntil = 0;
+
+	/** The provider id when the current model runs on a Claude subscription login, else undefined. */
+	const claudeSubscription = (ctx: ExtensionContext): string | undefined => {
+		const model = ctx.model;
+		if (!model || model.api !== "anthropic-messages") return undefined;
+		try {
+			return ctx.modelRegistry.isUsingOAuth(model) ? model.provider : undefined;
+		} catch {
+			return undefined;
+		}
+	};
+
+	const showLimits = (ctx: ExtensionContext) => {
+		const provider = claudeSubscription(ctx);
+		state.limits = provider ? limitsByProvider.get(provider) : undefined;
+		state.bump();
+	};
+
+	/** Asks the usage endpoint (what Claude Code's /usage reads); quiet on any failure. */
+	const pollUsage = async (ctx: ExtensionContext) => {
+		const provider = claudeSubscription(ctx);
+		if (!provider || Date.now() < usagePausedUntil) return;
+		try {
+			const token = await ctx.modelRegistry.getApiKeyForProvider(provider);
+			if (!token) return;
+			const response = await fetch(USAGE_URL, {
+				headers: { Authorization: `Bearer ${token}`, ...USAGE_HEADERS },
+				signal: AbortSignal.timeout(8_000),
+			});
+			if (!response.ok) {
+				// 429: shared with Claude Code, back off; other errors: try again later too.
+				usagePausedUntil = Date.now() + (response.status === 429 ? 3 : 1) * USAGE_POLL_MS;
+				return;
+			}
+			const reading = fromAnthropicUsage(await response.json(), Date.now());
+			if (!reading) return;
+			limitsByProvider.set(provider, mergeLimits(limitsByProvider.get(provider), reading));
+			showLimits(ctx);
+		} catch {
+			usagePausedUntil = Date.now() + USAGE_POLL_MS;
+		}
+	};
+
+	const startUsagePolling = (ctx: ExtensionContext) => {
+		stopUsagePolling();
+		void pollUsage(ctx);
+		usageTimer = setInterval(() => void pollUsage(ctx), USAGE_POLL_MS);
+		usageTimer.unref?.();
+	};
+
+	const stopUsagePolling = () => {
+		if (usageTimer) clearInterval(usageTimer);
+		usageTimer = undefined;
+	};
 
 	pi.registerCommand("tau", {
 		description: "Tau interface: settings, on/off, preset, perf",

@@ -3,6 +3,7 @@
 
 import type { CacheClock } from "../core/cache.ts";
 import type { Inventory } from "../core/inventory.ts";
+import type { Limits } from "../integrations/limits.ts";
 import type { Todo } from "../integrations/todos.ts";
 import type { RunSummary } from "../core/telemetry.ts";
 import { UsageLedger } from "../core/ledger.ts";
@@ -37,6 +38,8 @@ export class LiveState {
 	recap: { readonly jobs: number; readonly services: number; readonly agents: number } = { jobs: 0, services: 0, agents: 0 };
 	/** rpiv-todo's current list, if any. */
 	todos: readonly Todo[] | undefined;
+	/** Subscription limits of the current provider (Claude Pro/Max), if known. */
+	limits: Limits | undefined;
 	/** Date.now() when every todo became done; 0 when the list was already done in the saved session. */
 	todosDoneAt: number | undefined;
 	/** Wall-clock time until which a second Esc stops the run (0 when not armed). */

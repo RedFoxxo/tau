@@ -20,6 +20,11 @@
   in the line (octant U+1CD33, drawn by kitty), shared with the todo progress.
 - Cache shows a flame with the time left, then a snowflake when it went cold;
   both grey like the other numbers, amber in the last minute (Octicons flame).
+- Claude subscription limits next to the cost: "5h 34% · 7d 61%", amber from
+  80 %, red from 95 %, with the time to reset once nearly full. Read from each
+  answer's anthropic-ratelimit-unified-* headers and from the usage endpoint
+  Claude Code's /usage uses (every 5 minutes, backing off on 429). Both are
+  undocumented and read defensively.
 - Esc twice to stop while the agent works (setting: Editor: Esc twice to stop).
 - Readable transcript: a "you · 13:31" header in the user's block and a
   "claude · 13:31 · 4.2s" header above each answer; headings with an accent

@@ -15,6 +15,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TauConfig } from "../core/config.ts";
 import { CACHE_WARN_MS, cacheState, type CacheState } from "../core/cache.ts";
+import { limitsText } from "../integrations/limits.ts";
 import { formatClock, formatCost, formatDuration, formatTokens, shortenPath, type Level } from "../core/format.ts";
 import { layoutResponsive, layoutRow, type Measure, type Segment } from "../core/layout.ts";
 import type { Perf } from "../core/perf.ts";
@@ -106,6 +107,11 @@ export class TauFooter {
 		}
 		if (f.cost && state.ledger.cost > 0) spend.push(seg(formatCost(state.ledger.cost), 5, kit.fx ? paint.warning : paint.muted));
 		if (cache) spend.push(cacheSegment(kit, cache));
+		if (state.limits && state.limits.windows.length > 0) {
+			const styled = limitsText(kit, state.limits, this.deps.wallNow());
+			const text = styled.replace(/\x1b\[[0-9;]*m/g, "");
+			spend.push({ text, priority: 4, paint: (t) => (t === text ? styled : paint.muted(t)) });
+		}
 
 		// Row 2 · what Tau is doing (left) and how full the context is (right).
 		const doing: Segment[] = [];
