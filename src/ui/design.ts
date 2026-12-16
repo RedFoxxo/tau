@@ -73,6 +73,7 @@ type Paint = (text: string) => string;
 export interface Kit {
 	readonly preset: Preset;
 	readonly icons: Icons;
+	readonly iconSet: IconSet;
 	/**
 	 * Space after an icon. Nerd Font glyphs differ in width: thin ones (bulb,
 	 * branch, hourglass) read right with one space, wide ones (folder, check
@@ -359,6 +360,7 @@ function buildNova(theme: Theme, iconSet: IconSet): Kit {
 	return {
 		preset: "nova",
 		icons: ICONS[iconSet],
+		iconSet,
 		gap: (icon) => iconGap(iconSet, icon),
 		modelIcon: (provider, id) => brandIcon(iconSet, provider, id),
 		lines,
@@ -403,6 +405,7 @@ function buildThemed(theme: Theme, preset: Preset, iconSet: IconSet): Kit {
 	return {
 		preset,
 		icons: ICONS[iconSet],
+		iconSet,
 		gap: (icon) => iconGap(iconSet, icon),
 		modelIcon: (provider, id) => brandIcon(iconSet, provider, id),
 		lines,

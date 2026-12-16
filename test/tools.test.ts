@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { visibleWidth } from "@earendil-works/pi-tui";
+import { getKit } from "../src/ui/design.ts";
+import { resultLineCount, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
+import { fakeTheme } from "./fixtures.ts";
+
+const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const kit = getKit(fakeTheme(), "nova", "nerd");
+
+test("a short summary of what each tool does", () => {
+	assert.equal(toolSummary("bash", { command: "rg -n tau src\nsecond line" }, "/home/me", "/home/me"), "rg -n tau src");
+	assert.equal(toolSummary("read", { path: "/home/me/tau/src/ui/footer.ts", offset: 158, limit: 43 }, "/home/me", "/home/me"), "~/tau/src/ui/footer.ts:158-200");
+	assert.equal(toolSummary("edit", { path: "/home/me/x.ts", edits: [{}, {}] }, "/home/me", "/home/me"), "~/x.ts · 2 edits");
+	assert.equal(toolSummary("write", { path: "/home/me/repo/a.md", content: "x" }, "/home/me/repo", "/home/me"), "a.md");
+	assert.equal(toolSummary("mcp__x__search", { query: "angular signals", limit: 5 }, "/", "/home/me"), "angular signals");
+	assert.equal(toolSummary("weird", {}, "/", "/home/me"), "");
+});
+
+test("status: running, done with time and size, failed", () => {
+	assert.equal(plain(toolStatus(kit, { isPartial: true, isError: false })), "running");
+	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: false, durationMs: 340, lines: 12 })), `${kit.icons.done} 0.3s · 12 lines`);
+	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: true, durationMs: 1200 })), `${kit.icons.failed} 1.2s`);
+	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: false, lines: 1 })), `${kit.icons.done} 1 line`);
+});
+
+test("the row puts the status on the right edge and cuts the summary to fit", () => {
+	const row = toolRow(kit, "bash", "x".repeat(200), "✓ 0.3s", 60);
+	assert.equal(visibleWidth(row), 60);
+	assert.ok(plain(row).endsWith("✓ 0.3s"));
+	assert.match(plain(row), /bash +x+…/);
+	const short = plain(toolRow(kit, "read", "a.ts", "✓ 3 lines", 40));
+	assert.match(short, /^.+read +a\.ts +✓ 3 lines$/);
+	assert.equal(visibleWidth(short), 40);
+});
+
+test("lines of text in a tool result", () => {
+	assert.equal(resultLineCount({ content: [{ type: "text", text: "a\nb\nc\n" }] }), 3);
+	assert.equal(resultLineCount({ content: [{ type: "image" }] }), undefined);
+	assert.equal(resultLineCount(undefined), undefined);
+});

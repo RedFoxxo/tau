@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { getAgentDir, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, highlightCode, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { applySetting, defaultConfig, loadConfig, saveConfig, type TauConfig } from "./core/config.ts";
 import { type CacheClock, cacheState, nextCacheClock } from "./core/cache.ts";
@@ -25,6 +25,9 @@ import { TauEditor } from "./ui/editor.ts";
 import { TauFooter } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
 import { MemoryEntry } from "./ui/memory.ts";
+import { styleMarkdown, userHeader, type MarkdownStyle } from "./ui/markdown.ts";
+import { compactToolRenderer } from "./ui/tools.ts";
+import { clockTime, TURN_END_ENTRY, TURN_ENTRY, turnDurations, TurnHeaderComponent, type TurnData } from "./ui/turns.ts";
 import { openSettings } from "./ui/settings.ts";
 import { LiveState } from "./ui/state.ts";
 
@@ -326,6 +329,8 @@ export default function tau(pi: ExtensionAPI) {
 	// ---- events ------------------------------------------------------------
 
 	pi.on("session_start", (_event, ctx) => {
+		turnTimes = turnDurations(ctx.sessionManager.getEntries());
+		turnAt = undefined;
 		const loaded = loadConfig(configPath);
 		config = loaded.config;
 		for (const warning of loaded.warnings) ctx.ui.notify(`tau: ${warning}`, "warning");
@@ -357,11 +362,20 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_start", () => {
+		// The header is saved with the run's first assistant message, so it sits below the user's message.
+		turnAt = config.enabled ? Date.now() : undefined;
+		turnHeaderSaved = false;
 		const now = performance.now();
 		tracker.start(now);
 		state.runStartedAt = now;
 		syncTicker();
 		state.bump();
+	});
+
+	pi.on("message_start", (event) => {
+		if (turnAt === undefined || turnHeaderSaved || (event.message as { role?: string }).role !== "assistant") return;
+		turnHeaderSaved = true;
+		pi.appendEntry(TURN_ENTRY, { at: turnAt, model: state.modelId, provider: state.modelProvider } satisfies TurnData);
 	});
 
 	// Hot path: once per streamed chunk. Record a timestamp, nothing more.
@@ -405,6 +419,12 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_settled", (_event, ctx) => {
+		if (turnAt !== undefined && turnHeaderSaved) {
+			const durationMs = Date.now() - turnAt;
+			turnTimes.set(turnAt, durationMs);
+			pi.appendEntry(TURN_END_ENTRY, { at: turnAt, durationMs });
+			turnAt = undefined;
+		}
 		state.escArmedUntil = 0;
 		state.lastRun = tracker.finish(performance.now()) ?? state.lastRun;
 		state.runStartedAt = null;
@@ -465,6 +485,57 @@ export default function tau(pi: ExtensionAPI) {
 			return event && new MemoryEntry(() => getKit(theme, config.preset, config.icons), event, expanded);
 		});
 	}
+
+	// ---- transcript: answer headers, Markdown styling, compact tool rows ----
+
+	/** Run start (Date.now) of the answer in progress, and finished answers' durations. */
+	let turnAt: number | undefined;
+	let turnHeaderSaved = false;
+	let turnTimes = new Map<number, number>();
+	pi.registerEntryRenderer(TURN_ENTRY, (entry, _options, theme) => {
+		const data = entry.data as TurnData | undefined;
+		if (!config.enabled || typeof data?.at !== "number") return undefined;
+		return new TurnHeaderComponent(() => getKit(theme, config.preset, config.icons), data, (at) => turnTimes.get(at));
+	});
+	pi.registerEntryRenderer(TURN_END_ENTRY, () => undefined);
+
+	const markdownStyle = (theme: Theme): MarkdownStyle => {
+		const kit = getKit(theme, config.preset, config.icons);
+		const { paint, fx } = kit;
+		const nerd = kit.iconSet === "nerd";
+		return {
+			accent: paint.accent,
+			secondary: paint.secondary,
+			warning: paint.warning,
+			info: paint.accent,
+			dim: paint.dim,
+			bold: (s) => `\x1b[1m${s}\x1b[22m`,
+			codeBg: fx ? fx.bgAnsi(fx.palette.panelBg) : theme.getBgAnsi("customMessageBg"),
+			highlight: (code, lang) => highlightCode(code, lang),
+			icons: nerd
+				? { note: "\uf449", warning: "\uf421", tip: "\uf400", user: "\uf4ff" }
+				: { note: "i", warning: "!", tip: "*", user: "›" },
+			gap: kit.gap,
+		};
+	};
+	/** First-seen time of live user messages (pi gives timestamps only for restored ones). */
+	const userTimes = new Map<string, number>();
+	pi.registerMarkdownTransformer(
+		(markdown, { messageType, availableWidth, timestamp }) => {
+			if (!config.enabled || !themeOf) return markdown;
+			const style = markdownStyle(themeOf());
+			if (messageType === "assistant") return styleMarkdown(markdown, availableWidth, style);
+			let at = timestamp ? Date.parse(timestamp) : userTimes.get(markdown);
+			if (at === undefined || Number.isNaN(at)) {
+				at = Date.now();
+				userTimes.set(markdown, at);
+			}
+			return userHeader(markdown, clockTime(at), style);
+		},
+		{ messageTypes: ["user", "assistant"] },
+	);
+
+	pi.registerToolRenderer(compactToolRenderer((theme) => getKit(theme, config.preset, config.icons), home, () => config.enabled));
 
 	pi.registerCommand("tau", {
 		description: "Tau interface: settings, on/off, preset, perf",

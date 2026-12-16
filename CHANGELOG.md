@@ -21,6 +21,11 @@
 - Cache shows a flame with the time left, then a snowflake when it went cold;
   both grey like the other numbers, amber in the last minute (Octicons flame).
 - Esc twice to stop while the agent works (setting: Editor: Esc twice to stop).
+- Readable transcript: a "you · 13:31" header in the user's block and a
+  "claude · 13:31 · 4.2s" header above each answer; headings with an accent
+  bar, Note/Warning/Tip callouts, inline code chips and solid code blocks with
+  a language label (display only: a Markdown transformer); tool calls as one
+  compact row with the status on the right, output on Ctrl+O.
 - Observational memory results in the chat: one quiet line per saved step
   ("memory · 3 observations saved"), the saved items when expanded. Reads
   pi-observational-memory's session entries; its pop-ups are switched off with
