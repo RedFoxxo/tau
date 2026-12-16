@@ -33,6 +33,8 @@
   limits, cost and cache to a right-aligned row of their own (three rows).
 - /tau drops dismissed settings (spinner/context bar in the box, footer model,
   status line, details row, extension statuses); they keep their defaults.
+- pi's compaction block is drawn as a quiet divider ("compacted · 728k tokens ·
+  18:18 ─── ctrl+o to read"); expanded, the summary sits indented below it.
 - /tau "Chat: thinking" shows or hides the model's thinking (display only;
   pi's Ctrl+T still collapses it).
 - Claude subscription limits next to the cost: "5h 34% · 7d 61%", amber from

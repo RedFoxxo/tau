@@ -7,11 +7,12 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { estimateTokens, getAgentDir, highlightCode, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
+import { CompactionSummaryMessageComponent, estimateTokens, getAgentDir, highlightCode, keyText, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { Markdown, MouseRegion, Spacer, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { applySetting, defaultConfig, loadConfig, nextDockSize, saveConfig, type TauConfig } from "./core/config.ts";
 import { type CacheClock, cacheState, nextCacheClock } from "./core/cache.ts";
 import { compactionPoint, memoryEstimate } from "./core/context.ts";
+import { compactionLine } from "./ui/compaction.ts";
 import { buildInventory } from "./core/inventory.ts";
 import type { Measure } from "./core/layout.ts";
 import { Perf } from "./core/perf.ts";
@@ -414,7 +415,56 @@ export default function tau(pi: ExtensionAPI) {
 		syncTicker();
 	});
 
+	// ---- pi's compaction block ----------------------------------------------
+	// pi draws it itself and has no renderer hook, so the class's drawing is
+	// swapped once per process (it survives /reload); each loaded Tau sets the
+	// hook it calls. Without Tau (off, or unloaded) pi's own drawing returns.
+	type CompactionBlock = {
+		expanded: boolean;
+		message: { tokensBefore: number; summary: string; timestamp?: number | string };
+		markdownTheme: unknown;
+		timestamp?: number;
+		paddingX: number;
+		paddingY: number;
+		bgFn?: (text: string) => string;
+		tauBg?: ((text: string) => string) | null;
+		clear(): void;
+		addChild(child: unknown): void;
+		setBgFn(fn?: (text: string) => string): void;
+		setExpanded(expanded: boolean): void;
+	};
+	const styleCompaction = (block: CompactionBlock): boolean => {
+		if (!config.enabled || !themeOf || typeof block.message?.tokensBefore !== "number") return false;
+		const theme = themeOf();
+		const kit = () => getKit(theme, config.preset, config.icons);
+		block.setBgFn(undefined);
+		block.paddingX = 0;
+		block.paddingY = 0;
+		// pi passes no timestamp when it rebuilds a session; the compaction message carries its own.
+		const stamp = block.timestamp ?? block.message.timestamp;
+		const at = typeof stamp === "number" ? stamp : typeof stamp === "string" ? Date.parse(stamp) : Number.NaN;
+		const info = { tokensBefore: block.message.tokensBefore, ...(Number.isFinite(at) ? { at } : {}) };
+		const expanded = block.expanded;
+		const line = { render: (width: number) => [compactionLine(kit(), info, width, expanded, keyText("app.tools.expand"))], invalidate() {} };
+		block.clear();
+		if (!expanded) {
+			block.addChild(new MouseRegion(line, (event) => (event.type === "click" && event.button === "left" ? (block.setExpanded(true), { handled: true }) : undefined)));
+			return true;
+		}
+		block.addChild(new MouseRegion(line, (event) => (event.type === "click" && event.button === "left" ? (block.setExpanded(false), { handled: true }) : undefined)));
+		block.addChild(new Spacer(1));
+		block.addChild(
+			new Markdown(block.message.summary, 4, 0, block.markdownTheme as ConstructorParameters<typeof Markdown>[3], {
+				color: (text: string) => theme.fg("muted", text),
+			}),
+		);
+		return true;
+	};
+	const compactionHook = installCompactionHook();
+	compactionHook.current = styleCompaction;
+
 	pi.on("session_shutdown", () => {
+		if (compactionHook.current === styleCompaction) compactionHook.current = undefined;
 		stopUsagePolling();
 		stopTicker();
 		bgTasks?.dispose();
@@ -810,4 +860,30 @@ function contextFiles(ctx: ExtensionContext, home: string): string[] {
 		if (match[1]) add(match[1]);
 	}
 	return found;
+}
+
+/** Swap pi's compaction block drawing once per process; Tau sets `current`. */
+function installCompactionHook(): { current: ((block: never) => boolean) | undefined } {
+	const KEY = Symbol.for("tau.compactionHook");
+	const store = globalThis as unknown as Record<symbol, { current: ((block: never) => boolean) | undefined }>;
+	if (store[KEY]) return store[KEY];
+	const hook: { current: ((block: never) => boolean) | undefined } = { current: undefined };
+	store[KEY] = hook;
+	const proto = (CompactionSummaryMessageComponent as unknown as { prototype?: Record<string, unknown> } | undefined)?.prototype;
+	const original = proto?.updateDisplay;
+	if (!proto || typeof original !== "function") return hook; // pi changed: leave its block alone
+	proto.updateDisplay = function (this: { bgFn?: unknown; tauBg?: unknown; tauPadX?: number; paddingX: number; paddingY: number; setBgFn(fn: unknown): void }) {
+		if (this.tauBg === undefined) this.tauBg = this.bgFn ?? null;
+		if (this.tauPadX === undefined) this.tauPadX = this.paddingX;
+		try {
+			if (hook.current?.(this as never)) return;
+		} catch {
+			// fall through to pi's own drawing
+		}
+		this.setBgFn(this.tauBg ?? undefined);
+		this.paddingY = 1;
+		this.paddingX = this.tauPadX;
+		(original as () => void).call(this);
+	};
+	return hook;
 }
