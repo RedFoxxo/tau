@@ -112,7 +112,7 @@ test("a narrow footer drops token numbers before the running jobs and servers", 
 	const state = liveState();
 	state.runStartedAt = 0;
 	state.recap = { jobs: 1, services: 1, agents: 0 };
-	const row2 = plain(footerFor(state, defaultConfig(), () => 5_000).render(70)[1]!);
+	const row2 = plain(footerFor(state, defaultConfig(), () => 5_000).render(66)[1]!);
 	assert.match(row2, /1 job · \S 1 server/u, `kept: ${row2}`);
 	assert.doesNotMatch(row2, /420k\/1M/, "the details go first");
 });
