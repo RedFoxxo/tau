@@ -136,7 +136,7 @@ function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, widt
 	if (size === "compact") {
 		// agents   🤖 6 · scout 0:10 · worker 0:20 · scout 0:30 …
 		const each = agents.map((a) => `${paint.text(a.role ?? a.agent)}${a.startedAt !== undefined ? ` ${paint.dim(formatClock(Math.max(0, now - a.startedAt)))}` : ""}`);
-		return [fit(`${INDENT}${label("agents")}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.text(String(agents.length))}${paint.dim(" · ")}${each.join(paint.dim(" · "))}`, width)];
+		return [withHint(kit, fit(`${INDENT}${label("agents")}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.text(String(agents.length))}${paint.dim(" · ")}${each.join(paint.dim(" · "))}`, width), width)];
 	}
 	const max = size === "full" ? agents.length : MAX_AGENTS;
 	const lines = agents.slice(0, max).map((a, i) => {
@@ -154,7 +154,16 @@ function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, widt
 		return fit(`${head}${goal ? `${paint.dim(" · ")}${paint.muted(goal)}` : ""}${tail}`, width);
 	});
 	if (agents.length > max) lines.push(`${pad}${paint.dim(`+${agents.length - max} more`)}`);
+	lines[0] = withHint(kit, lines[0]!, width);
 	return lines;
+}
+
+const INSPECT_HINT = "alt+a inspect";
+
+/** "alt+a inspect" at the right edge of the agents line, when there is room for it. */
+function withHint(kit: Kit, line: string, width: number): string {
+	const room = width - visibleWidth(line) - INSPECT_HINT.length;
+	return room >= 2 ? `${line}${" ".repeat(room)}${kit.paint.dim(INSPECT_HINT)}` : line;
 }
 
 function compactTokens(n: number): string {

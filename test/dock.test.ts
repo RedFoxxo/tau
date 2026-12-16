@@ -153,7 +153,7 @@ test("agents: one line per running subagent with its goal, time and tokens", () 
 	const d = new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => agents, now: () => 1_000_000 });
 	const lines = d.render(90).map(plain);
 	const at = lines.findIndex((l) => /agents/.test(l));
-	assert.match(lines[at]!, /^ {2}agents {3}\S+ {1,2}scout · Research pi rendering hooks · 1:23 · 12k tok$/u);
+	assert.match(lines[at]!, /^ {2}agents {3}\S+ {1,2}scout · Research pi rendering hooks · 1:23 · 12k tok +alt\+a inspect$/u);
 	assert.match(lines[at + 1]!, /^ {11}\S+ {1,2}researcher · x+…$/u);
 	for (const l of lines) assert.ok(visibleWidth(l) <= 90);
 	assert.deepEqual(new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => [], now: () => 1 }).render(90), [], "none running: no section");
@@ -190,4 +190,16 @@ test("dock size compact: one line per section", () => {
 	assert.equal(lines.length, 2, lines.join("\n"));
 	assert.match(lines[0]!, /todos .* 1\/8 · \S+ Now doing$/u);
 	assert.match(lines[1]!, /agents .*6 · scout 0:10 · worker 0:20 · scout 0:30/u);
+});
+
+test("the agents section says how to inspect them, at the right edge, and gives way on narrow screens", () => {
+	const agents = [{ key: "1", agent: "scout", startedAt: 1_000_000 - 21_000 }];
+	for (const size of ["normal", "compact", "full"] as const) {
+		const first = sized(size, agents).find((l) => /agents/.test(l))!;
+		assert.match(first, /scout .*0:21.* {2,}alt\+a inspect$/u, size);
+		assert.equal(visibleWidth(first), 120, `${size}: right-aligned`);
+	}
+	const config = defaultConfig();
+	const narrow = new TauDock(fakeTheme(), { config: () => config, statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => agents as never, now: () => 1_000_000 }).render(30).map(plain);
+	assert.ok(!narrow.some((l) => /alt\+a/.test(l)), "no room: no hint");
 });
