@@ -49,16 +49,17 @@ test("an unfinished fence (still streaming) is left for pi", () => {
 
 test("headings get an accent bar; '#' lines inside code are not headings", () => {
 	const out = styleMarkdown("## Findings\n\nText\n\n```py\n# comment\n```", 40, style);
-	assert.match(plain(out), /^▍ Findings$/m, "a space between the bar and the title");
+	assert.match(plain(out), /^▍ Findings\n\nText$/m, "a space after the bar, an empty line under the heading");
+	assert.match(plain(styleMarkdown("# Title\n\nText", 40, style)), /^▍ Title\n\nText$/m, "no second empty line");
 	assert.doesNotMatch(out, /^## /m);
 	assert.doesNotMatch(plain(out), /▍ ?comment/);
 });
 
 test("Note / Warning / Tip quotes become callouts with a coloured bar", () => {
 	const out = plain(styleMarkdown("> **Note:** kitty draws Nerd Font icons\n> wider than other characters.", 40, style));
-	assert.match(out, /^┃ i  Note\n┃\n┃ kitty draws Nerd Font icons/m, "icon spaced from the title, an empty bar line under it");
+	assert.match(out, /^┃ i  Note\n┃ kitty draws Nerd Font icons/m, "icon spaced from the title, the text right under it");
 	assert.doesNotMatch(out, /^>/m);
-	assert.match(plain(styleMarkdown("> [!WARNING]\n> Careful.", 40, style)), /^┃ !  Warning\n┃\n┃ Careful\.$/m);
+	assert.match(plain(styleMarkdown("> [!WARNING]\n> Careful.", 40, style)), /^┃ !  Warning\n┃ Careful\.$/m);
 	const quote = "> just a quote";
 	assert.equal(styleMarkdown(quote, 40, style), quote, "other quotes stay quotes");
 });
@@ -69,7 +70,13 @@ test("short inline code becomes a chip; code with Markdown characters is left al
 	assert.match(out, /`a\*b`/);
 });
 
-test("the user's message gets a 'you · time' header", () => {
-	assert.match(plain(userHeader("hi!", "13:31", style)), /^u {2}you · 13:31\nhi!$/);
-	assert.match(plain(userHeader("---\nx", "13:31", style)), /13:31\n\n---/, "a rule line can't turn the header into a heading");
+test("a short first line carries 'you · time' at its right edge; otherwise the header gets its own line", () => {
+	const short = userHeader("hi!", "13:31", style, 40);
+	assert.equal(short.split("\n").length, 1, "no extra line");
+	assert.match(plain(short).replaceAll("\u00a0", " "), /^hi! +u {2}you · 13:31$/);
+	assert.equal(visibleWidth(short), 40);
+	assert.match(plain(userHeader("x".repeat(39), "13:31", style, 40)), /^u {2}you · 13:31\nx{39}$/, "too long: header line");
+	assert.match(plain(userHeader("- item", "13:31", style, 40)), /^u {2}you · 13:31\n- item$/, "a list keeps its first line clean");
+	assert.match(plain(userHeader("hi!\nmore", "13:31", style, 40)), /you · 13:31\nmore$/, "only the first line changes");
+	assert.match(plain(userHeader("---\nx", "13:31", style, 40)), /13:31\n\n---/, "a rule line can't turn the header into a heading");
 });

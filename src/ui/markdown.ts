@@ -62,6 +62,7 @@ export function styleMarkdown(markdown: string, width: number, style: MarkdownSt
 			const level = heading[1]!.length;
 			const tone = level <= 2 ? style.accent : style.secondary;
 			out.push(`${tone("▍")} ${style.bold(tone(heading[2]!))}`);
+			if ((lines[i + 1] ?? "").trim() !== "") out.push(""); // breathing room under the heading
 			continue;
 		}
 
@@ -79,12 +80,27 @@ export function styleMarkdown(markdown: string, width: number, style: MarkdownSt
 	return out.join("\n");
 }
 
-/** "you · 13:31" above the user's message, inside pi's user block. */
-export function userHeader(markdown: string, time: string, style: MarkdownStyle): string {
+/** A first line that renders as plain text: no list, heading, quote, code, table, HTML or rule. */
+const PLAIN_START = /^\s*(?:[-*+]\s|\d+[.)]\s|#|>|```|~~~|\||<|$|(?:[-=_*]\s*){3,}$)/;
+
+/**
+ * "you · 13:31" in pi's user block. pi's padding rows above and below can't be
+ * changed, so the label saves a line where it can: at the right edge of a
+ * short, plain first line. Otherwise it gets a line of its own above the text.
+ */
+export function userHeader(markdown: string, time: string, style: MarkdownStyle, width: number): string {
+	const label = `${style.accent(style.icons.user)}${style.gap(style.icons.user)}${style.accent("you")}${style.dim(` · ${time}`)}`;
+	const [first = "", ...rest] = markdown.split("\n");
+	// Measured on the raw Markdown, which is never narrower than what pi draws, so the label always fits.
+	const room = width - visibleWidth(first) - visibleWidth(label);
+	if (!PLAIN_START.test(first) && room >= 2) {
+		// Non-breaking spaces: Markdown would collapse ordinary ones.
+		return [`${first.trimEnd()}${"\u00a0".repeat(room + (first.length - first.trimEnd().length))}${label}`, ...rest].join("\n");
+	}
 	// One newline: the header and the text are one paragraph, so pi adds no empty line between them.
 	// A first line of only "-" or "=" would turn the header into a heading, so keep a blank line then.
-	const joint = /^\s*(?:-+|=+)\s*$/.test(markdown.split("\n")[0] ?? "") ? "\n\n" : "\n";
-	return `${style.accent(style.icons.user)}${style.gap(style.icons.user)}${style.accent("you")}${style.dim(` · ${time}`)}${joint}${markdown}`;
+	const joint = /^\s*(?:-+|=+)\s*$/.test(first) ? "\n\n" : "\n";
+	return `${label}${joint}${markdown}`;
 }
 
 function findClosingFence(lines: readonly string[], from: number, opener: string): number {
@@ -121,7 +137,7 @@ function calloutLines(kind: string, text: string, width: number, style: Markdown
 	const tone = style[k.tone];
 	const bar = tone("┃");
 	const icon = style.icons[k.icon];
-	const out = [`${bar} ${tone(`${icon}${style.gap(icon)}${k.title}`)}`, bar];
+	const out = [`${bar} ${tone(`${icon}${style.gap(icon)}${k.title}`)}`];
 	for (const part of wrapTextWithAnsi(text, Math.max(10, width - 2))) out.push(`${bar} ${part}`);
 	return out;
 }

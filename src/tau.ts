@@ -538,7 +538,7 @@ export default function tau(pi: ExtensionAPI) {
 				at = Date.now();
 				userTimes.set(markdown, at);
 			}
-			return userHeader(markdown, clockTime(at), style);
+			return userHeader(markdown, clockTime(at), style, availableWidth);
 		},
 		{ messageTypes: ["user", "assistant"] },
 	);
