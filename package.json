@@ -1,0 +1,41 @@
+{
+  "name": "tau-tui",
+  "version": "0.2.0",
+  "description": "τ = 2π. A fast, cohesive terminal workspace for the pi coding agent.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-extension",
+    "tui",
+    "terminal",
+    "theme"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "link-pi": "node scripts/link-pi.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.ts",
+    "bench": "node bench/render.bench.ts",
+    "preview": "node scripts/preview.ts",
+    "check": "npm run typecheck && npm test"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./src/tau.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

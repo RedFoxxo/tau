@@ -1,0 +1,382 @@
+// τ tau: a fast, cohesive terminal workspace for pi.
+//
+// Event handlers only update a small snapshot (LiveState) and bump its version.
+// Components compare versions and return cached lines when nothing changed.
+// The per-token hot path (message_update) records a timestamp and nothing else.
+
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { getAgentDir, VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
+import { applySetting, defaultConfig, loadConfig, saveConfig, type TauConfig } from "./core/config.ts";
+import { compactionPoint } from "./core/context.ts";
+import { buildInventory } from "./core/inventory.ts";
+import type { Measure } from "./core/layout.ts";
+import { Perf } from "./core/perf.ts";
+import { RunTracker } from "./core/telemetry.ts";
+import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
+import { TauEditor } from "./ui/editor.ts";
+import { TauFooter } from "./ui/footer.ts";
+import { EmptyHeader, TauHeader } from "./ui/header.ts";
+import { openSettings } from "./ui/settings.ts";
+import { LiveState } from "./ui/state.ts";
+
+const TICK_MS = 1_000;
+
+const measure: Measure = {
+	width: visibleWidth,
+	truncate: (plain, width) => truncateToWidth(plain, width, "…"),
+};
+
+type AssistantLike = {
+	role: string;
+	usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: { total: number } };
+};
+
+export default function tau(pi: ExtensionAPI) {
+	const configPath = join(getAgentDir(), "tau.json");
+	const perf = new Perf();
+	const tracker = new RunTracker();
+	const state = new LiveState();
+	const home = homedir();
+
+	let config: TauConfig = defaultConfig();
+	let installed = false;
+	let ticker: ReturnType<typeof setInterval> | undefined;
+	let footerTui: TUI | undefined;
+	let unsubscribeFooter: (() => void) | undefined;
+
+	const getConfig = () => config;
+	const isTui = (ctx: ExtensionContext) => ctx.hasUI && ctx.mode === "tui";
+
+	// ---- snapshots ---------------------------------------------------------
+
+	/** True when a command or tool comes from pi-observational-memory, so its compaction trigger applies. */
+	const memoryLoaded = () =>
+		[...pi.getCommands(), ...pi.getAllTools()].some((item) => item.sourceInfo?.source?.includes("observational-memory"));
+
+	const snapshotModel = (ctx: ExtensionContext) => {
+		state.modelId = ctx.model?.id;
+		state.modelProvider = ctx.model?.provider;
+		state.thinking = pi.getThinkingLevel() as ThinkingLevel;
+		state.compactionAt = compactionPoint({
+			window: ctx.model?.contextWindow ?? 0,
+			provider: ctx.model?.provider,
+			modelId: ctx.model?.id,
+			settings: pi.getSettings(),
+			memoryLoaded: memoryLoaded(),
+		})?.tokens;
+	};
+
+	const snapshotContext = (ctx: ExtensionContext) => {
+		const usage = ctx.getContextUsage();
+		if (usage) {
+			state.context = { percent: usage.percent, tokens: usage.tokens, window: usage.contextWindow };
+			return;
+		}
+		// No estimate yet: a fresh session is empty; otherwise the size is unknown until the next reply.
+		const window = ctx.model?.contextWindow ?? 0;
+		const empty = !ctx.sessionManager.getBranch().some((e) => e.type === "message");
+		state.context = window > 0 ? { percent: empty ? 0 : null, tokens: empty ? 0 : null, window } : undefined;
+	};
+
+	const snapshotInventory = (ctx: ExtensionContext) => {
+		const settings = pi.getSettings() as unknown as Record<string, unknown>;
+		state.quietStartup = settings.quietStartup === "header";
+		state.inventory = buildInventory({
+			commands: pi.getCommands(),
+			tools: pi.getAllTools(),
+			settings,
+			contextFiles: contextFiles(ctx, home),
+		});
+	};
+
+	const rebuildLedger = (ctx: ExtensionContext) => {
+		state.ledger.reset();
+		for (const entry of ctx.sessionManager.getBranch()) {
+			if (entry.type === "message" && entry.message.role === "assistant") {
+				state.ledger.add((entry.message as AssistantLike).usage);
+			}
+		}
+	};
+
+	const snapshotAll = (ctx: ExtensionContext) => {
+		state.cwd = ctx.cwd;
+		state.sessionName = pi.getSessionName();
+		snapshotModel(ctx);
+		snapshotContext(ctx);
+		snapshotInventory(ctx);
+		rebuildLedger(ctx);
+		state.bump();
+	};
+
+	// ---- install / uninstall ----------------------------------------------
+
+	const applyWorkingIndicator = (ctx: ExtensionContext) => {
+		const kit = getKit(ctx.ui.theme, config.preset, config.icons);
+		ctx.ui.setWorkingIndicator({ frames: [...kit.spinner.frames], intervalMs: kit.spinner.intervalMs });
+	};
+
+	const applyHeader = (ctx: ExtensionContext) => {
+		if (config.header === "pi") ctx.ui.setHeader(undefined);
+		else if (config.header === "none") ctx.ui.setHeader(() => new EmptyHeader());
+		else ctx.ui.setHeader((_tui, theme) => new TauHeader(theme, getConfig, measure, VERSION, state));
+	};
+
+	const install = (ctx: ExtensionContext) => {
+		if (!isTui(ctx) || installed) return;
+		installed = true;
+		applyHeader(ctx);
+		ctx.ui.setFooter((tui, theme, footerData) => {
+			footerTui = tui;
+			unsubscribeFooter?.();
+			const unsubState = state.subscribe(() => tui.requestRender());
+			const unsubBranch = footerData.onBranchChange(() => tui.requestRender());
+			unsubscribeFooter = () => {
+				unsubState();
+				unsubBranch();
+			};
+			const footer = new TauFooter(theme, {
+				state,
+				config: getConfig,
+				footerData,
+				measure,
+				perf,
+				home,
+				now: () => performance.now(),
+			});
+			return {
+				render: (width: number) => footer.render(width),
+				invalidate: () => {
+					forgetKits();
+					footer.invalidate();
+				},
+				dispose: () => {
+					unsubscribeFooter?.();
+					unsubscribeFooter = undefined;
+					footerTui = undefined;
+				},
+			};
+		});
+		ctx.ui.setEditorComponent(
+			(tui, editorTheme, keybindings) =>
+				new TauEditor(tui, editorTheme, keybindings, {
+					config: getConfig,
+					kit: () => getKit(ctx.ui.theme, config.preset, config.icons),
+					thinking: () => state.thinking,
+					model: () => (state.modelId ? { provider: state.modelProvider, id: state.modelId } : undefined),
+					context: () => state.context,
+					compactionAt: () => state.compactionAt,
+					isWorking: () => state.runStartedAt !== null,
+				}),
+		);
+		applyWorkingIndicator(ctx);
+	};
+
+	const uninstall = (ctx: ExtensionContext) => {
+		if (!installed) return;
+		installed = false;
+		ctx.ui.setHeader(undefined);
+		ctx.ui.setFooter(undefined);
+		ctx.ui.setEditorComponent(undefined);
+		ctx.ui.setWorkingIndicator();
+		unsubscribeFooter?.();
+		unsubscribeFooter = undefined;
+	};
+
+	const applyConfig = (next: TauConfig, ctx: ExtensionContext) => {
+		const prev = config;
+		config = next;
+		try {
+			saveConfig(configPath, next);
+		} catch (error) {
+			ctx.ui.notify(`tau: could not save settings: ${(error as Error).message}`, "error");
+		}
+		if (!next.enabled) {
+			uninstall(ctx);
+			return;
+		}
+		if (!installed) {
+			install(ctx);
+			return;
+		}
+		if (prev.header !== next.header) applyHeader(ctx);
+		if (prev.preset !== next.preset || prev.icons !== next.icons) applyWorkingIndicator(ctx);
+		state.bump();
+	};
+
+	// ---- live timer (only while a run is active) -----------------------------
+
+	const startTicker = () => {
+		stopTicker();
+		ticker = setInterval(() => footerTui?.requestRender(), TICK_MS);
+		ticker.unref?.();
+	};
+
+	const stopTicker = () => {
+		if (ticker) clearInterval(ticker);
+		ticker = undefined;
+	};
+
+	const warnAboutConflicts = (ctx: ExtensionContext) => {
+		const rivals = pi.getCommands().filter((c) => c.name === "pi-beautiful-tui" || c.name === "beautiful-tui");
+		if (rivals.length > 0) {
+			ctx.ui.notify(
+				"tau: pi-beautiful-tui is also loaded. Both replace the header, footer and editor, and the last one wins. Disable one of them.",
+				"warning",
+			);
+		}
+	};
+
+	// ---- events ------------------------------------------------------------
+
+	pi.on("session_start", (_event, ctx) => {
+		const loaded = loadConfig(configPath);
+		config = loaded.config;
+		for (const warning of loaded.warnings) ctx.ui.notify(`tau: ${warning}`, "warning");
+		state.lastRun = undefined;
+		state.runStartedAt = null;
+		snapshotAll(ctx);
+		if (config.enabled) {
+			install(ctx);
+			if (isTui(ctx)) warnAboutConflicts(ctx);
+		}
+	});
+
+	pi.on("session_shutdown", () => {
+		stopTicker();
+		unsubscribeFooter?.();
+		unsubscribeFooter = undefined;
+		installed = false;
+	});
+
+	pi.on("agent_start", () => {
+		const now = performance.now();
+		tracker.start(now);
+		state.runStartedAt = now;
+		startTicker();
+		state.bump();
+	});
+
+	// Hot path: once per streamed chunk. Record a timestamp, nothing more.
+	pi.on("message_update", (event) => {
+		const e = event.assistantMessageEvent;
+		if ((e.type === "text_delta" || e.type === "thinking_delta" || e.type === "toolcall_delta") && e.delta.length > 0) {
+			tracker.delta(performance.now());
+		}
+	});
+
+	pi.on("message_end", (event, ctx) => {
+		const message = event.message as AssistantLike;
+		if (message.role !== "assistant") return;
+		tracker.messageEnd(performance.now(), message.usage?.output ?? 0);
+		state.ledger.add(message.usage);
+		snapshotContext(ctx);
+		state.bump();
+	});
+
+	pi.on("agent_settled", (_event, ctx) => {
+		stopTicker();
+		state.lastRun = tracker.finish(performance.now()) ?? state.lastRun;
+		state.runStartedAt = null;
+		snapshotContext(ctx);
+		state.bump();
+	});
+
+	pi.on("model_select", (_event, ctx) => {
+		snapshotModel(ctx);
+		snapshotContext(ctx);
+		state.bump();
+	});
+
+	pi.on("thinking_level_select", (_event, ctx) => {
+		snapshotModel(ctx);
+		state.bump();
+	});
+
+	pi.on("session_info_changed", () => {
+		state.sessionName = pi.getSessionName();
+		state.bump();
+	});
+
+	pi.on("session_compact", (_event, ctx) => {
+		snapshotContext(ctx);
+		state.bump();
+	});
+
+	pi.on("session_tree", (_event, ctx) => {
+		rebuildLedger(ctx);
+		snapshotContext(ctx);
+		state.bump();
+	});
+
+	// ---- command -------------------------------------------------------------
+
+	pi.registerCommand("tau", {
+		description: "Tau interface: settings, on/off, preset, perf",
+		getArgumentCompletions: (prefix: string) =>
+			["on", "off", "nova", "calm", "bold", "mono", "perf", "perf off"]
+				.filter((v) => v.startsWith(prefix))
+				.map((v) => ({ value: v, label: v })),
+		handler: async (args, ctx) => {
+				const arg = args.trim().toLowerCase();
+			if (arg === "") {
+				if (!isTui(ctx)) {
+					ctx.ui.notify("tau: settings need the interactive terminal", "error");
+					return;
+				}
+				await openSettings(ctx, getConfig, (next) => applyConfig(next, ctx));
+				return;
+			}
+			if (arg === "on" || arg === "off") {
+				applyConfig(applySetting(config, "enabled", arg), ctx);
+				ctx.ui.notify(`tau: ${arg}`, "info");
+				return;
+			}
+			if (arg === "nova" || arg === "calm" || arg === "bold" || arg === "mono") {
+				applyConfig(applySetting(config, "preset", arg), ctx);
+				return;
+			}
+			if (arg === "perf") {
+				if (!perf.enabled) {
+					perf.enabled = true;
+					perf.reset();
+					ctx.ui.notify("tau: render timing on. Use pi for a bit, then run /tau perf again.", "info");
+					return;
+				}
+				ctx.ui.notify(["tau render timing:", ...perf.report()].join("\n"), "info");
+				return;
+			}
+			if (arg === "perf off") {
+				perf.enabled = false;
+				ctx.ui.notify("tau: render timing off", "info");
+				return;
+			}
+			ctx.ui.notify("Usage: /tau [on|off|nova|calm|bold|mono|perf|perf off]", "error");
+		},
+	});
+
+}
+
+/**
+ * Context files pi loaded: system-prompt files that exist, plus every file the
+ * system prompt embeds with a path="…" attribute (AGENTS.md, CLAUDE.md, …).
+ */
+function contextFiles(ctx: ExtensionContext, home: string): string[] {
+	const found: string[] = [];
+	const add = (path: string) => {
+		const shown = path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+		if (!found.includes(shown)) found.push(shown);
+	};
+	for (const dir of [getAgentDir(), join(ctx.cwd, ".pi")]) {
+		for (const name of ["SYSTEM.md", "APPEND_SYSTEM.md"]) {
+			const path = join(dir, name);
+			if (existsSync(path)) add(path);
+		}
+	}
+	for (const match of ctx.getSystemPrompt().matchAll(/<[a-z_]+ path="([^"]+\.md)"/g)) {
+		if (match[1]) add(match[1]);
+	}
+	return found;
+}
