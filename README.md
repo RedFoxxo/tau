@@ -7,23 +7,6 @@ editor, and makes the transcript easier to read: message headers, Markdown
 styling, compact tool rows. It only changes what you see. What the model
 receives stays exactly as pi sends it.
 
-```
- ✳  claude · 18:19 · 12.4s
-
- ›  bash     npm run check                                  ✓ 1.8s · 22 lines
- ›  read     src/ui/footer.ts                               ✓ 3ms · 240 lines
-
- 🛢  compacted · 728k tokens · 18:18 ──────────────────────── ctrl+o to read
-
- agents  🤖 scout · find the footer code · 0:28 · 563 tok        alt+a inspect
- todos   ▰▰▰▱▱ 3/5 · ● wire the limits into the footer
-╭─ ✳ anthropic-team / claude-opus-5-5 · 💡 medium ─────────────────────────╮
-│ ▌                                                                         │
-╰───────────────────────────────────────────────────────────────────────────╯
-  ~/projects/tau ·  main                  5h 35% · 7d 35% · $4.28 · 🔥 4:12
- ● Ready · ⟳ 2 jobs · ● 1 server                  ▰▰▰▰▱▱▱│▱▱▱▱ 14% · 141k/1M
-```
-
 ## Contents
 
 - [Requirements](#requirements)
