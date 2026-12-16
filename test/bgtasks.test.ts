@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BgTasksClient, CHANGED_CHANNEL, REQUEST_CHANNEL, RESPONSE_CHANNEL, type EventBusLike } from "../src/integrations/bgtasks.ts";
+import { BgTasksClient, CHANGED_CHANNEL, isService, REQUEST_CHANNEL, RESPONSE_CHANNEL, servicePort, type BgTask, type EventBusLike } from "../src/integrations/bgtasks.ts";
 
 /** A tiny synchronous bus plus a fake pi-background-tasks host service. */
 function fakeHost(tasks: Array<Record<string, unknown>>, opts: { ready?: boolean } = {}) {
@@ -118,4 +118,24 @@ test("dispose releases the lease and stops listening", async () => {
 	host.changed();
 	await tick();
 	assert.equal(host.requests.length, before);
+});
+
+const bg = (command: string, name?: string): BgTask => ({ id: "t", command, ...(name ? { name } : {}), status: "running", startTime: 0, isAgent: false, seen: false });
+
+test("services: a port in the command, a dev-server command, or 'server' in the name", () => {
+	assert.equal(servicePort(bg("dotnet run --project RDA.Server --urls http://localhost:5099")), 5099);
+	assert.equal(servicePort(bg("ng serve --port 4200")), 4200);
+	assert.equal(servicePort(bg("node server.js --port=3000")), 3000);
+	assert.equal(servicePort(bg("python -m http.server 8000")), undefined, "no port flag: unknown port, still a service");
+	for (const command of ["ng serve", "npm run dev", "pnpm dev", "yarn start", "npx vite", "dotnet watch run", "python -m http.server 8000", "uvicorn app:main"]) {
+		assert.ok(isService(bg(command)), command);
+	}
+	assert.ok(isService(bg("dotnet run", "RDA server on 5099")), "named a server");
+});
+
+test("jobs: builds, tests, lint and setup are not services", () => {
+	for (const command of ["npm test", "npm run build", "npm run lint 2>&1 | tail -15", "docker compose -f dev-docs/compose.yaml up -d", "dotnet build", "mkdir -p out && cp -r dist out"]) {
+		assert.ok(!isService(bg(command)), command);
+	}
+	assert.ok(!isService(bg("cd ~/Repos/SBP-RDA && docker compose up -d", "Stack: DB, Azurite, APK")));
 });

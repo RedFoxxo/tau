@@ -40,15 +40,34 @@ test("statuses can be switched off in /tau", () => {
 
 const task = (over: Partial<BgTask>): BgTask => ({ id: "t", command: "npm test", status: "running", startTime: 1_000_000 - 41_000, isAgent: false, seen: false, ...over });
 
-test("tasks line: running ones with elapsed time, then recent finished ones", () => {
+test("running line: jobs with elapsed time, services with their port, then recent job results", () => {
 	const tasks = [
 		task({ id: "a", name: "npm test" }),
-		task({ id: "b", name: "build", status: "completed", startTime: 900_000, endTime: 912_000 }),
+		task({ id: "s", name: "RDA server", command: "dotnet run --project RDA.Server --urls http://localhost:5099" }),
+		task({ id: "b", name: "build", status: "completed", startTime: 950_000, endTime: 962_000 }),
 		task({ id: "c", name: "lint", status: "failed", exitCode: 1, startTime: 990_000, endTime: 993_000 }),
 	];
 	const lines = dock(new Map(), defaultConfig(), tasks).render(160).map(plain);
 	assert.equal(lines.length, 3);
-	assert.match(lines[1]!, /^ {2}tasks {4}\S npm test 0:41 {5}\S {2}lint exit 1 · 3s {5}\S build 12s$/);
+	assert.match(lines[1]!, /^ {2}running {2}\S+ npm test 0:41 {5}\S+ RDA server :5099 {5}\S+ {1,2}lint exit 1 · 3s {5}\S+ build 12s$/u);
+});
+
+test("stopped on purpose: gone right away, jobs and services alike", () => {
+	const killedJob = task({ id: "k", name: "tests", status: "killed", endTime: 999_000 });
+	const killedService = task({ id: "ks", name: "RDA server on 5099", command: "dotnet run --urls http://localhost:5099", status: "killed", endTime: 999_000 });
+	assert.deepEqual(dockTasks([killedJob, killedService], 1_000_000), []);
+});
+
+test("a service shows after it ends only when it crashed", () => {
+	const crashed = task({ id: "x", name: "api", command: "npm run dev", status: "failed", exitCode: 1, endTime: 999_000 });
+	const exited = task({ id: "y", name: "web", command: "ng serve --port 4200", status: "completed", exitCode: 0, endTime: 999_000 });
+	assert.deepEqual(dockTasks([crashed, exited], 1_000_000).map((t) => t.id), ["x"]);
+	assert.match(dock(new Map(), defaultConfig(), [crashed]).render(120).map(plain).join("\n"), /api crashed · exit 1/);
+});
+
+test("a port already in the name is not repeated", () => {
+	const s = task({ id: "p", name: "RDA server prod 5099", command: "dotnet run --urls http://localhost:5099" });
+	assert.match(dock(new Map(), defaultConfig(), [s]).render(120).map(plain).join("\n"), /RDA server prod 5099(?! :5099)/);
 });
 
 test("finished tasks leave the dock after a while; seen ones right away", () => {
@@ -85,7 +104,7 @@ test("todos: a progress line, what is in progress, the next ones, the rest count
 test("todos and tasks are separate blocks with a blank line between them", () => {
 	const todos: Todo[] = [{ id: 1, subject: "One", status: "pending" }];
 	const lines = dock(new Map(), defaultConfig(), [task({})], 1_000_000, todos).render(120).map(plain);
-	const tasksAt = lines.findIndex((l) => /tasks/.test(l));
+	const tasksAt = lines.findIndex((l) => /running/.test(l));
 	assert.equal(lines[tasksAt - 1], "");
 });
 

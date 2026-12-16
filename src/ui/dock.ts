@@ -9,7 +9,7 @@
 //              ● Agents in the dock
 //              ○ Todos in the dock
 //
-//     tasks    npm test 0:41     build 12s     lint exit 1 · 3s
+//     running  npm test 0:41     ● RDA server :5099     ✓ build 12s
 //              ⏵ subagent running…
 //
 //   ╭─ box ───────────────────────────────╮
@@ -18,7 +18,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { TauConfig } from "../core/config.ts";
 import { formatClock, formatDuration } from "../core/format.ts";
-import type { BgTask } from "../integrations/bgtasks.ts";
+import { isService, servicePort, type BgTask } from "../integrations/bgtasks.ts";
 import { todoView, type Todo, type TodoView } from "../integrations/todos.ts";
 import { slimBar } from "./bar.ts";
 import { getKit, type Kit } from "./design.ts";
@@ -41,8 +41,8 @@ export interface DockDeps {
 const CACHE_DUPLICATES = new Set(["cache-timestamp-pi"]);
 /** pi-background-tasks' own footer text, replaced by the tasks section. */
 const TASK_DUPLICATES = new Set(["background-tasks"]);
-/** Finished tasks stay in the dock this long, then only the footer recap remains. */
-export const FINISHED_VISIBLE_MS = 5 * 60_000;
+/** A finished job (or a crashed service) shows its result this long. */
+export const FINISHED_VISIBLE_MS = 60_000;
 /** A list with every todo done shows "all done" this long, then leaves the dock. */
 export const TODOS_DONE_VISIBLE_MS = 60_000;
 const MAX_FINISHED = 3;
@@ -87,7 +87,7 @@ export class TauDock {
 		const lines: string[] = [];
 		if (shown.length > 0) {
 			const row = shown.map((t) => taskItem(kit, t, now)).join(ITEM_GAP);
-			lines.push(fit(`${INDENT}${label("tasks")}${row}`, width));
+			lines.push(fit(`${INDENT}${label("running")}${row}`, width));
 		}
 		for (const text of items) lines.push(fit(`${INDENT}${" ".repeat(LABEL_WIDTH)}${text}`, width));
 		if (lines.length > 0) blocks.push(lines);
@@ -141,21 +141,35 @@ function fit(line: string, width: number): string {
 	return visibleWidth(line) > width ? truncateToWidth(line, width, "…") : line;
 }
 
-/** Running tasks first (oldest first), then up to three recently finished ones (newest first). */
+/**
+ * Running work first (oldest first), then up to three recent results (newest
+ * first). Anything stopped on purpose leaves at once; a service that ended
+ * shows only when it crashed.
+ */
 export function dockTasks(tasks: readonly BgTask[], now: number): BgTask[] {
 	const running = tasks.filter((t) => t.status === "running").sort((a, b) => a.startTime - b.startTime);
+	const worthShowing = (t: BgTask) => t.status !== "killed" && (!isService(t) || t.status === "failed" || (t.exitCode ?? 0) !== 0);
 	const finished = tasks
-		.filter((t) => t.status !== "running" && !t.seen && t.endTime !== undefined && now - t.endTime < FINISHED_VISIBLE_MS)
+		.filter((t) => t.status !== "running" && worthShowing(t) && !t.seen && t.endTime !== undefined && now - t.endTime < FINISHED_VISIBLE_MS)
 		.sort((a, b) => (b.endTime ?? 0) - (a.endTime ?? 0))
 		.slice(0, MAX_FINISHED);
 	return [...running, ...finished];
 }
 
-/**  npm test 0:41 ·  build 12s ·  lint exit 1 · 3s ·  dev server stopped */
+/**  npm test 0:41 · ● RDA server :5099 · ✓ build 12s · ✗ lint exit 1 · 3s · ✗ api crashed · exit 1 */
 function taskItem(kit: Kit, task: BgTask, now: number): string {
 	const { icons, gap, paint } = kit;
 	const name = shortName(task);
 	const kindIcon = task.isAgent ? `${paint.dim(icons.agent)}${gap(icons.agent)}` : "";
+	if (isService(task)) {
+		if (task.status === "running") {
+			const port = servicePort(task);
+			const portText = port !== undefined && !name.includes(String(port)) ? ` ${paint.accent(`:${port}`)}` : "";
+			return `${paint.success(icons.todoActive)}${gap(icons.todoActive)}${paint.text(name)}${portText}`;
+		}
+		const exit = task.exitCode !== undefined && task.exitCode !== null ? ` · exit ${task.exitCode}` : "";
+		return `${paint.error(icons.failed)}${gap(icons.failed)}${paint.text(name)} ${paint.error(`crashed${exit}`)}`;
+	}
 	switch (task.status) {
 		case "running":
 			return `${paint.accent(icons.running)}${gap(icons.running)}${kindIcon}${paint.text(name)} ${paint.muted(formatClock(now - task.startTime))}`;

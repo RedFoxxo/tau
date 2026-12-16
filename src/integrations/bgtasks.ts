@@ -199,3 +199,24 @@ function toTask(raw: Record<string, unknown>, seen: boolean): BgTask {
 		seen,
 	};
 }
+
+// ---- Services and jobs -------------------------------------------------------
+// The package calls everything started in the background a task. For the dock,
+// a dev server is a service: it should keep running, so it is shown with its
+// port while up and only flagged when it crashes. Everything else is a job.
+
+/** The port a service listens on, from flags such as --urls http://localhost:5099 or --port 4200. */
+export function servicePort(task: BgTask): number | undefined {
+	const match =
+		/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::\]|\*):(\d{2,5})\b/.exec(task.command) ??
+		/--(?:port|urls?)[= ](?:\S*:)?(\d{2,5})\b/.exec(task.command);
+	return match ? Number(match[1]) : undefined;
+}
+
+const SERVICE_COMMAND =
+	/\b(?:ng serve|(?:npm|pnpm|yarn|bun) (?:run )?(?:dev|start|serve)\b|vite\b(?! build)|next (?:dev|start)|nuxt dev|dotnet watch|uvicorn|gunicorn|flask run|rails s(?:erver)?\b|http\.server|http-server|live-server|serve -s)/;
+
+/** A long-running server rather than a job that finishes. */
+export function isService(task: BgTask): boolean {
+	return servicePort(task) !== undefined || SERVICE_COMMAND.test(task.command) || /\bserver\b/i.test(task.name ?? "");
+}

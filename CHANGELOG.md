@@ -6,6 +6,9 @@
   footer is fixed at two rows so the box never moves.
 - Background tasks through pi-background-tasks' host interface, with a recap
   in the footer.
+  Dev servers count as services: shown with their port while up, gone when
+  stopped on purpose, red only when they crash. Jobs show their result for a
+  minute; anything stopped on purpose leaves at once. The row is "running".
 - The cache countdown follows pi's idle cache warming.
 - Todos from rpiv-todo in the dock: a progress line, what is in progress, the
   next ones (rpiv-todo's own overlay is switched off with maxWidgetLines 0).
