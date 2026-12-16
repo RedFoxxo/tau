@@ -124,8 +124,8 @@ const LABEL_WIDTH = 9;
 const MAX_AGENTS = 4;
 
 /**
- *   agents   ◆ scout · Research pi rendering hooks · 1:23 · 12k
- *            ◆ researcher · Research subscription limits · 0:41 · 8k
+ *   agents   ◆ scout · Research pi rendering hooks · 1:23 · 12k tok
+ *            ◆ researcher · Research subscription limits · 0:41 · 8k tok
  *            +2 more
  */
 function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, width: number, label: (name: string) => string): string[] {
@@ -135,7 +135,7 @@ function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, widt
 		const who = a.role ?? a.agent;
 		const facts = [
 			a.startedAt !== undefined ? formatClock(Math.max(0, now - a.startedAt)) : "",
-			a.tokens !== undefined ? compactTokens(a.tokens) : "",
+			a.tokens !== undefined ? `${compactTokens(a.tokens)} tok` : "",
 		].filter(Boolean);
 		const tail = facts.length > 0 ? paint.dim(` · ${facts.join(" · ")}`) : "";
 		const head = `${i === 0 ? `${INDENT}${label("agents")}` : pad}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.text(who)}`;

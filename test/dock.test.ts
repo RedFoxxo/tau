@@ -153,7 +153,7 @@ test("agents: one line per running subagent with its goal, time and tokens", () 
 	const d = new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => agents, now: () => 1_000_000 });
 	const lines = d.render(90).map(plain);
 	const at = lines.findIndex((l) => /agents/.test(l));
-	assert.match(lines[at]!, /^ {2}agents {3}\S+ {1,2}scout · Research pi rendering hooks · 1:23 · 12k$/u);
+	assert.match(lines[at]!, /^ {2}agents {3}\S+ {1,2}scout · Research pi rendering hooks · 1:23 · 12k tok$/u);
 	assert.match(lines[at + 1]!, /^ {11}\S+ {1,2}researcher · x+…$/u);
 	for (const l of lines) assert.ok(visibleWidth(l) <= 90);
 	assert.deepEqual(new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => [], now: () => 1 }).render(90), [], "none running: no section");

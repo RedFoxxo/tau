@@ -60,6 +60,18 @@ test("without pi-subagents nothing happens and nothing throws", async () => {
 	assert.equal(handlers.size, 0, "listeners released");
 });
 
+test("the workflow container is not an agent: hidden and not counted", async () => {
+	const host = fakeHost([{ key: "w", agent: "workflow" }, { key: "a", agent: "scout" }, { key: "b", agent: "worker" }]);
+	const client = new SubagentsClient(host.bus, () => {}, 0);
+	client.start();
+	host.bus.emit(READY_CHANNEL, {});
+	await tick();
+	await tick();
+	assert.deepEqual(client.agents.map((a) => a.key), ["a", "b"]);
+	assert.equal(client.totalActive, 2);
+	client.dispose();
+});
+
 test("malformed fleet entries are skipped", async () => {
 	const host = fakeHost([{ key: "ok", agent: "worker" }, { agent: "no key" }, "junk" as never]);
 	const client = new SubagentsClient(host.bus, () => {}, 0);

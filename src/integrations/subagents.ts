@@ -100,8 +100,12 @@ export class SubagentsClient {
 			const data = (await this.request("status")) as { fleet?: { entries?: unknown; totalActive?: unknown } } | undefined;
 			const fleet = data?.fleet;
 			if (!fleet) return;
-			this.agents = Array.isArray(fleet.entries) ? fleet.entries.flatMap(toAgent) : [];
-			this.totalActive = typeof fleet.totalActive === "number" ? fleet.totalActive : this.agents.length;
+			const all = Array.isArray(fleet.entries) ? fleet.entries.flatMap(toAgent) : [];
+			// A "workflow" entry is the container a parallel or scripted run lives in, not an agent.
+			const containers = all.filter((a) => a.agent === "workflow").length;
+			this.agents = all.filter((a) => a.agent !== "workflow");
+			const total = typeof fleet.totalActive === "number" ? fleet.totalActive : all.length;
+			this.totalActive = Math.max(this.agents.length, total - containers);
 			this.onChange();
 		} finally {
 			this.reading = false;
