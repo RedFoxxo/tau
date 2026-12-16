@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { getKit } from "../src/ui/design.ts";
-import { OutputFrame, resultLineCount, ToolGroups, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
+import { OutputFrame, resultLineCount, ToolGroups, toolIcon, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -103,7 +103,35 @@ test("expanded output hangs under its row: indented, with a bar, no empty edges"
 	assert.ok(!lines.some((l) => l === "   │ "), "no empty first or last line");
 });
 
-test("an expanded row shows ▾ instead of ▸", () => {
-	assert.match(plain(toolRow(kit, "bash", "ls", "✓", 40, true)), /^ ▾ bash/);
-	assert.match(plain(toolRow(kit, "bash", "ls", "✓", 40)), /^ ▸ bash/);
+test("each tool gets its own icon instead of an arrow; unknown tools a generic one", () => {
+	assert.equal(toolIcon("nerd", "bash"), "\uf489");
+	assert.equal(toolIcon("nerd", "read"), "\uf4a5");
+	assert.equal(toolIcon("nerd", "edit"), "\uf448");
+	assert.equal(toolIcon("nerd", "subagent"), "\uf4be");
+	assert.equal(toolIcon("nerd", "bg_run"), "\uf46a");
+	assert.equal(toolIcon("nerd", "web_search"), "\uf484");
+	assert.equal(toolIcon("nerd", "mcp__x__y"), "\uf425");
+	assert.equal(toolIcon("ascii", "bash"), ">");
+	const row = plain(toolRow(kit, "bash", "ls", "✓", 40));
+	assert.match(row, /^ \uf489 {2}bash/u);
+	assert.doesNotMatch(row, /[▸▾]/);
 });
+
+test("a click opens exactly the row it lands on, and its output appears right under it", () => {
+	const groups = new ToolGroups();
+	groups.addMessage([{ type: "toolCall", id: "a" }, { type: "toolCall", id: "b" }, { type: "toolCall", id: "c" }]);
+	for (const id of ["a", "b", "c"]) {
+		groups.register(id, { line: (_w, open) => `row ${id}${open ? " open" : ""}`, expanded: () => false, output: () => [`out ${id} 1`, `out ${id} 2`] });
+	}
+	assert.deepEqual(groups.layoutFor("a", 80).owners, ["a", "b", "c"]);
+	assert.equal(groups.toggle("b"), true);
+	const { lines, owners } = groups.layoutFor("a", 80);
+	assert.deepEqual(lines, ["row a", "row b open", "out b 1", "out b 2", "row c"], "the group stays together; b's output under b");
+	assert.deepEqual(owners, ["a", "b", "b", "b", "c"], "a click on b's output belongs to b");
+	assert.deepEqual(groups.linesFor("b", 80), [], "still drawn by the first row");
+	groups.toggle("b");
+	assert.deepEqual(groups.linesFor("a", 80), ["row a", "row b", "row c"], "a second click closes it");
+	groups.register("d", { line: () => "row d", expanded: () => false });
+	assert.equal(groups.toggle("d"), false, "nothing to open before there is a result");
+});
+

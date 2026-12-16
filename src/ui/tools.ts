@@ -11,6 +11,7 @@
 import type { Theme, ToolRendererResolver, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Container, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { formatDuration, shortenPath } from "../core/format.ts";
+import type { IconSet } from "../core/config.ts";
 import type { Kit } from "./design.ts";
 
 const NAME_WIDTH = 6;
@@ -76,15 +77,39 @@ export function toolStatus(kit: Kit, s: StatusInput): string {
 	return parts.length > 0 ? `${icon} ${paint.dim(parts.join(" · "))}` : icon;
 }
 
-/** One row: marker (▾ when expanded), tool name, summary (cut to fit), status on the right edge. */
+/** Octicons per tool, the same family as the folder and flame; unknown tools get the generic tools icon. */
+const NERD_TOOL_ICONS: ReadonlyArray<[RegExp, string]> = [
+	[/^(bash|powershell|shell)$/, "\uf489"], // oct-terminal
+	[/^read$/, "\uf4a5"], // oct-file
+	[/^edit$/, "\uf448"], // oct-pencil
+	[/^write$/, "\uf4c4"], // oct-file with plus
+	[/^(grep|rg|search|find)$/, "\uf422"], // oct-search
+	[/^ls$/, "\uf413"], // oct-file_directory
+	[/^todo/, "\uf45e"], // oct-checklist
+	[/^(web_|fetch|search_web)/, "\uf484"], // oct-globe
+	[/^(subagent|agent)/, "\uf4be"], // oct-dependabot (robot)
+	[/^bg_/, "\uf46a"], // oct-sync
+];
+
+export function toolIcon(iconSet: IconSet, toolName: string): string {
+	if (iconSet === "ascii") return ">";
+	if (iconSet === "unicode") return "›";
+	for (const [pattern, icon] of NERD_TOOL_ICONS) if (pattern.test(toolName)) return icon;
+	return "\uf425"; // oct-tools
+}
+
+/** One row: the tool's icon (cyan while open), tool name, summary (cut to fit), status on the right edge. */
 export function toolRow(kit: Kit, name: string, summary: string, status: string, width: number, expanded = false): string {
 	const { paint } = kit;
-	const left = `${INDENT}${expanded ? paint.accent("▾") : paint.dim("▸")} ${paint.muted(name.padEnd(NAME_WIDTH))} `;
+	const icon = toolIcon(kit.iconSet, name);
+	// The same space after every icon, so tool names line up from row to row.
+	const space = kit.iconSet === "nerd" ? "  " : " ";
+	const left = `${INDENT}${expanded ? paint.accent(icon) : paint.secondary(icon)}${space}${paint.muted(name.padEnd(NAME_WIDTH))} `;
 	const right = status ? `  ${status}` : "";
 	const room = Math.max(0, width - visibleWidth(left) - visibleWidth(right));
 	const text = visibleWidth(summary) > room ? truncateToWidth(summary, room, "…") : summary;
-	const gap = " ".repeat(Math.max(0, room - visibleWidth(text)));
-	return `${left}${paint.text(text)}${gap}${right}`;
+	const fill = " ".repeat(Math.max(0, room - visibleWidth(text)));
+	return `${left}${paint.text(text)}${fill}${right}`;
 }
 
 /** Lines of text in a tool result, or undefined when it has no text. */
@@ -101,6 +126,8 @@ function seconds(ms: number): string {
 
 interface RowState {
 	lines?: number;
+	/** The framed output, for a row opened with a click (set once there is a result). */
+	output?: (width: number) => string[];
 }
 
 // ---- Grouping ----------------------------------------------------------------
@@ -110,8 +137,14 @@ interface RowState {
 // expanded row breaks the run and draws itself, right above its output.
 
 export interface RowView {
-	readonly line: (width: number) => string;
+	/** The row's line; `open` when Tau shows its output right under it (after a click). */
+	readonly line: (width: number, open: boolean) => string;
+	/** Opened with pi's expand key (Ctrl+O): the row draws itself and pi draws the output. */
 	readonly expanded: () => boolean;
+	/** The tool's output for a click-opened row. */
+	readonly output?: (width: number) => string[];
+	/** Whether there is output yet (no result, nothing to open); defaults to having `output`. */
+	readonly hasOutput?: () => boolean;
 }
 
 export class ToolGroups {
@@ -122,6 +155,8 @@ export class ToolGroups {
 	private run: string[] = [];
 	/** Parts already read per streaming message, so repeated updates read only what is new. */
 	private readonly progress = new Map<string, number>();
+	/** Rows opened with a click: their output is drawn right under them, inside the group. */
+	private readonly opened = new Set<string>();
 
 	/**
 	 * Learns the groups from an assistant message's content, in the order pi
@@ -164,29 +199,63 @@ export class ToolGroups {
 		this.rows.set(id, view);
 	}
 
+	/** Opened with pi's expand key. */
+	isExpanded(id: string): boolean {
+		return this.rows.get(id)?.expanded() ?? false;
+	}
+
 	clear(): void {
 		this.groupOf.clear();
 		this.rows.clear();
 		this.progress.clear();
+		this.opened.clear();
 		this.run = [];
+	}
+
+	/** Opens or closes a row's output (a click); false when it has nothing to show yet. */
+	toggle(id: string): boolean {
+		if (this.opened.delete(id)) return true;
+		const row = this.rows.get(id);
+		if (!row?.output || !(row.hasOutput?.() ?? true)) return false;
+		this.opened.add(id);
+		return true;
 	}
 
 	/** The lines the row `id` draws: its run when it leads one, nothing when another row draws it. */
 	linesFor(id: string, width: number): string[] {
+		return this.layoutFor(id, width).lines;
+	}
+
+	/** The lines plus, for each line, the row it belongs to (so a click opens the right one). */
+	layoutFor(id: string, width: number): { lines: string[]; owners: string[] } {
+		const lines: string[] = [];
+		const owners: string[] = [];
+		const draw = (rowId: string, row: RowView) => {
+			const open = this.opened.has(rowId) && !row.expanded() && row.output !== undefined && (row.hasOutput?.() ?? true);
+			lines.push(row.line(width, open));
+			owners.push(rowId);
+			if (!open) return;
+			for (const line of row.output!(width)) {
+				lines.push(line);
+				owners.push(rowId);
+			}
+		};
 		const own = this.rows.get(id);
-		if (!own) return [];
+		if (!own) return { lines, owners };
 		const group = this.groupOf.get(id);
-		if (!group || own.expanded()) return [own.line(width)];
+		if (!group || own.expanded()) {
+			draw(id, own);
+			return { lines, owners };
+		}
 		const at = group.indexOf(id);
 		const previous = at > 0 ? this.rows.get(group[at - 1]!) : undefined;
-		if (previous && !previous.expanded()) return []; // drawn by the row above
-		const out: string[] = [];
+		if (previous && !previous.expanded()) return { lines, owners }; // drawn by the row above
 		for (let i = at; i < group.length; i++) {
 			const row = this.rows.get(group[i]!);
 			if (!row || row.expanded()) break;
-			out.push(row.line(width));
+			draw(group[i]!, row);
 		}
-		return out;
+		return { lines, owners };
 	}
 }
 
@@ -246,8 +315,27 @@ class ToolRowComponent implements Component {
 		this.id = id;
 	}
 
+	/** Which row each drawn line belongs to, from the last render. */
+	private owners: string[] = [];
+
 	render(width: number): string[] {
-		return this.groups.linesFor(this.id, width);
+		const { lines, owners } = this.groups.layoutFor(this.id, width);
+		this.owners = owners;
+		return lines;
+	}
+
+	/**
+	 * A click on any drawn line opens or closes the row that line belongs to,
+	 * not the row that happens to draw the group (pi would toggle that one).
+	 * A row opened with pi's expand key is left to pi.
+	 */
+	handleMouse(event: { type: string; button: string; y: number }): { handled: true } | undefined {
+		if (event.type !== "click" || event.button !== "left") return undefined;
+		const owner = this.owners[event.y];
+		if (!owner) return undefined;
+		if (this.groups.isExpanded(owner)) return owner === this.id ? undefined : { handled: true };
+		this.groups.toggle(owner);
+		return { handled: true };
 	}
 
 	invalidate(): void {}
@@ -269,24 +357,33 @@ export function compactToolRenderer(
 				const state = context.state as RowState;
 				const summary = toolSummary(toolName, args as Args, context.cwd, home);
 				groups.register(context.toolCallId, {
-					line: (width) => {
+					line: (width, open) => {
 						const kit = kitFor(theme);
 						const status = { isPartial: !context.executionStarted || context.isPartial, isError: context.isError, durationMs: context.durationMs, lines: state.lines };
-						return toolRow(kit, toolName, summary, toolStatus(kit, status), width, context.expanded);
+						return toolRow(kit, toolName, summary, toolStatus(kit, status), width, context.expanded || open);
 					},
 					expanded: () => context.expanded,
+					output: (width) => state.output?.(width) ?? [],
+					hasOutput: () => state.output !== undefined,
 				});
 				return new ToolRowComponent(groups, context.toolCallId);
 			},
 			renderResult: (result, options, theme, context) => {
-				(context.state as RowState).lines = resultLineCount(result as never);
+				const state = context.state as RowState;
+				state.lines = resultLineCount(result as never);
+				const frame = () => {
+					const own = base?.renderResult?.(result, { ...options, expanded: true }, theme, context);
+					const text = (result.content ?? []).map((c) => ("text" in c && typeof c.text === "string" ? c.text : "")).join("\n");
+					// The row cuts a long command; the expanded view starts with all of it.
+					const command = toolName === "bash" && typeof (context.args as Args)?.command === "string" ? ((context.args as Args).command as string) : undefined;
+					const header = command ? command.split("\n").map((line, i) => `${i === 0 ? "$" : " "} ${line}`) : [];
+					return new OutputFrame(() => kitFor(theme), own ?? new Text(kitFor(theme).paint.muted(text), 0, 0), header);
+				};
+				// A click opens the output under the row (drawn by the group); pi's expand key draws it here.
+				let cached: OutputFrame | undefined;
+				state.output = (width) => (cached ??= frame()).render(width);
 				if (!options.expanded) return new Container();
-				const own = base?.renderResult?.(result, options, theme, context);
-				const text = (result.content ?? []).map((c) => ("text" in c && typeof c.text === "string" ? c.text : "")).join("\n");
-				// The row cuts a long command; the expanded view starts with all of it.
-				const command = toolName === "bash" && typeof (context.args as Args)?.command === "string" ? ((context.args as Args).command as string) : undefined;
-				const header = command ? command.split("\n").map((line, i) => `${i === 0 ? "$" : " "} ${line}`) : [];
-				return new OutputFrame(() => kitFor(theme), own ?? new Text(kitFor(theme).paint.muted(text), 0, 0), header);
+				return frame();
 			},
 		};
 	};
