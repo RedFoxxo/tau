@@ -543,6 +543,18 @@ export default function tau(pi: ExtensionAPI) {
 	let turnHeaderSaved = false;
 	/** Which tool calls sit side by side, so their rows can be drawn together. */
 	const toolGroups = new ToolGroups();
+	// A row opened with a click should open downwards. In pi's fullscreen view, while it follows
+	// the end, growing content pushes everything up instead; pausing the follow keeps the
+	// scroll position, so the row stays put and its output appears below it. This reaches
+	// into pi's screen (getPrimaryScrollView is internal), guarded: if it changes, nothing happens.
+	toolGroups.onOpen = () => {
+		const view = (footerTui as unknown as { getPrimaryScrollView?: () => unknown } | undefined)?.getPrimaryScrollView?.() as
+			| { isFollowingEnd?: boolean; scrollTop?: number; scrollTo?: (top: number, options?: { disableFollow?: boolean }) => void }
+			| undefined;
+		if (view?.isFollowingEnd && typeof view.scrollTop === "number" && typeof view.scrollTo === "function") {
+			view.scrollTo(view.scrollTop, { disableFollow: true });
+		}
+	};
 	let turnTimes = new Map<number, number>();
 	/** Memory steps per answer (by run start), shown under its header only when expanded. */
 	const memoryByTurn = new Map<number, Map<string, MemoryEvent>>();

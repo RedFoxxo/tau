@@ -177,6 +177,12 @@ export class ToolGroups {
 	private readonly progress = new Map<string, number>();
 	/** Rows opened with a click: their output is drawn right under them, inside the group. */
 	private readonly opened = new Set<string>();
+	/** Called when a click opens a row, before it is drawn taller (the host keeps it in place). */
+	onOpen: (() => void) | undefined;
+
+	isOpen(id: string): boolean {
+		return this.opened.has(id);
+	}
 
 	/**
 	 * Learns the groups from an assistant message's content, in the order pi
@@ -327,7 +333,7 @@ function isVisible(part: { type?: string; text?: string; thinking?: string } | u
 }
 
 /** The call line(s) of one tool row, as decided by the groups at render time. */
-class ToolRowComponent implements Component {
+export class ToolRowComponent implements Component {
 	private readonly groups: ToolGroups;
 	private readonly id: string;
 
@@ -355,7 +361,8 @@ class ToolRowComponent implements Component {
 		const owner = this.owners[event.y];
 		if (!owner) return undefined;
 		if (this.groups.isExpanded(owner)) return owner === this.id ? undefined : { handled: true };
-		this.groups.toggle(owner);
+		const wasOpen = this.groups.isOpen(owner);
+		if (this.groups.toggle(owner) && !wasOpen) this.groups.onOpen?.();
 		return { handled: true };
 	}
 

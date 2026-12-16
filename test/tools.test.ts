@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { getKit } from "../src/ui/design.ts";
-import { OutputFrame, resultLineCount, rowStatus, ToolGroups, toolIcon, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
+import { OutputFrame, resultLineCount, rowStatus, ToolGroups, toolIcon, toolRow, ToolRowComponent, toolStatus, toolSummary } from "../src/ui/tools.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -152,4 +152,18 @@ test("a tool row stays quiet: the command is muted and the tool name dim, never 
 	assert.ok(row.includes(kit.paint.muted("rg -n tau src")), "summary in the muted grey");
 	assert.ok(row.includes(kit.paint.dim("bash  ")), "tool name in the dim grey");
 	assert.ok(!row.includes(kit.paint.text("rg -n tau src")), "not the answer's text colour");
+});
+
+test("opening a row with a click tells the host, so it can keep the row in place; closing does not", () => {
+	const groups = new ToolGroups();
+	let opened = 0;
+	groups.onOpen = () => opened++;
+	groups.register("a", { line: () => "row a", expanded: () => false, output: () => ["out"] });
+	const row = new ToolRowComponent(groups, "a");
+	row.render(80);
+	assert.deepEqual(row.handleMouse({ type: "click", button: "left", y: 0 }), { handled: true });
+	assert.equal(opened, 1);
+	row.render(80);
+	row.handleMouse({ type: "click", button: "left", y: 0 });
+	assert.equal(opened, 1, "closing keeps the scroll as it is");
 });
