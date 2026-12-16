@@ -2,45 +2,259 @@
 
 τ = 2π. A fast, cohesive terminal workspace for the [pi](https://pi.dev) coding agent.
 
-pi-beautiful-tui and similar packages restyle the frame around the conversation.
-Tau starts there and grows into the whole workspace: tool cards, a live dock and
-a command palette (see the roadmap).
+Tau replaces pi's header, footer and editor frame, adds a live dock above the
+editor, and makes the transcript easier to read: message headers, Markdown
+styling, compact tool rows. It only changes what you see. What the model
+receives stays exactly as pi sends it.
 
-## v0.1
+```
+ ✳  claude · 18:19 · 12.4s
 
-- **Header:** the brand line, then one card per kind of loaded resource
-  (context files, skills, prompts, extensions) with every name in a grid. It
-  replaces pi's `[Context] [Skills] …` listing; set `"quietStartup": "header"`
-  in `~/.pi/agent/settings.json` so pi hides its own.
-- **Footer:** always exactly two rows, so the box never moves. Row 1: folder and
-  branch · cost and the prompt cache's time left (an hourglass; amber under a
-  minute, pink when expired; follows pi's idle cache warming). Row 2: Ready /
-  Working / Compacting with a short recap of running background work · the
-  context bar with an amber `│` where compaction triggers, and `2% · 23k of 1M`.
-- **Dock:** everything that comes and goes sits above the box: background tasks
-  from pi-background-tasks (through its official host interface; running ones
-  with elapsed time, finished ones for five minutes) and other extensions'
-  status texts. Empty when there is nothing to show.
-- **Editor:** pi's own editor in a closed rounded box labelled
-  `provider / model · thinking` (or bash mode). Editing, cursor, mouse and IME
-  are untouched. The context bar can also be drawn into the bottom border
-  (`/tau` → Editor: context bar).
-- **Looks:** `nova` (default: Tau's own OKLCH palette, cyan-to-violet gradient
-  frame, pill for the working directory, smooth context meter), plus `calm`,
-  `bold` and `mono`, which use your pi theme's colours. Icons: `nerd` (default,
-  GitHub Octicons from a Nerd Font), `unicode` or `ascii`.
-- **Settings:** `/tau` opens a searchable settings overlay, saved to
-  `~/.pi/agent/tau.json`.
+ ›  bash     npm run check                                  ✓ 1.8s · 22 lines
+ ›  read     src/ui/footer.ts                               ✓ 3ms · 240 lines
 
-## Commands
+ 🛢  compacted · 728k tokens · 18:18 ──────────────────────── ctrl+o to read
 
-| Command | Effect |
+ agents  🤖 scout · find the footer code · 0:28 · 563 tok        alt+a inspect
+ todos   ▰▰▰▱▱ 3/5 · ● wire the limits into the footer
+╭─ ✳ anthropic-team / claude-opus-5-5 · 💡 medium ─────────────────────────╮
+│ ▌                                                                         │
+╰───────────────────────────────────────────────────────────────────────────╯
+  ~/projects/tau ·  main                  5h 35% · 7d 35% · $4.28 · 🔥 4:12
+ ● Ready · ⟳ 2 jobs · ● 1 server                  ▰▰▰▰▱▱▱│▱▱▱▱ 14% · 141k/1M
+```
+
+## Contents
+
+- [Requirements](#requirements)
+- [Install](#install)
+- [Recommended pi settings](#recommended-pi-settings)
+- [What you see](#what-you-see)
+- [Keys and commands](#keys-and-commands)
+- [Settings](#settings)
+- [Works with](#works-with)
+- [Claude subscription limits](#claude-subscription-limits)
+- [How Tau touches pi](#how-tau-touches-pi)
+- [Speed](#speed)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+
+## Requirements
+
+- **pi** 1.10 or later, in interactive (TUI) mode. In print or RPC mode Tau
+  stays out of the way.
+- **A Nerd Font** for the default icons (for example JetBrainsMono Nerd Font).
+  Without one, switch to `unicode` or `ascii` icons in `/tau`.
+- **A terminal with Unicode 16 glyphs and true colour** for the bar and
+  palette. kitty is the reference. In other terminals the half-height bars may
+  look different; the `calm`, `bold` and `mono` looks use your pi theme's
+  colours instead of Tau's own palette.
+
+## Install
+
+Tau is a pi package, installed from a local folder (here `~/tau`):
+
+```bash
+pi install ~/tau        # adds the path to "packages" in ~/.pi/agent/settings.json
+```
+
+Then restart pi, or run `/reload` in a running pi window. Each pi window loads
+Tau when it starts, so `/reload` every open window after an update.
+
+Remove it with `pi remove ~/tau`, or switch it off for the moment with
+`/tau off` (pi's own interface comes back at once).
+
+Tau replaces the same components as pi-beautiful-tui and similar packages, and
+the last one loaded wins. Remove the other one (`pi remove npm:pi-beautiful-tui`).
+Tau warns at startup when it finds pi-beautiful-tui.
+
+## Recommended pi settings
+
+These live in `~/.pi/agent/settings.json`. None is required, but each removes
+a duplicate or a rough edge:
+
+```jsonc
+{
+  // pi hides its own [Context] [Skills] … listing; Tau's header shows it as cards.
+  "quietStartup": "header",
+  // Quitting prints a one-line resume hint instead of the whole transcript.
+  "fullscreenExitOutput": "resume-hint",
+  // pi-observational-memory: no pop-ups; Tau shows its steps on Ctrl+O.
+  "observational-memory": { "showWorkerNotifications": false },
+  // Compact a 1M-context model at 600k instead of pi's default (window − 16k).
+  "compaction": {
+    "modelOverrides": { "anthropic/claude-opus-5-5": { "reserveTokens": 400000 } }
+  }
+}
+```
+
+If you use pi-subagents, turn off its own widgets so the dock is the one place
+agents show up. In `~/.pi/agent/extensions/subagent/config.json`:
+
+```json
+{ "asyncWidget": false, "fleetView": false, "inlineToolDisplay": "summary" }
+```
+
+If you use rpiv-todo, set its `maxWidgetLines` to `0`. The dock shows the list.
+
+## What you see
+
+### Header
+
+The brand line, then one card per kind of loaded resource (context files,
+skills, prompts, extensions) with every name in a grid.
+
+### Editor box
+
+pi's own editor in a rounded box with a cyan-to-violet frame, labelled
+`provider / model · thinking` (or `bash` in bash mode). Editing, cursor, mouse
+and IME are pi's, untouched.
+
+### Footer
+
+Two rows under the box, so the box never jumps:
+
+- **Row 1:** folder and git branch on the left; Claude limits, cost and the
+  prompt cache's time left on the right. When a long path or branch doesn't
+  fit beside them, the right side moves to its own row. Nothing is dropped.
+- **Row 2:** `Ready` / `Working` / `Compacting` with a recap of running work
+  (`⟳ 2 jobs`, `● 1 server`, `🤖 3 agents`); on the right, the context bar
+  with `14% · 141k/1M`.
+
+The **compaction marker** is the bright tick on the context bar. It sits where
+compaction will really happen: pi's own point, or pi-observational-memory's
+threshold converted from its own estimate to real tokens, whichever comes
+first. When that isn't known yet (a new window before its first answer) and
+could be either, the marker is hidden rather than drawn in the wrong place.
+
+The **cache flame** counts down the prompt cache's lifetime (5 minutes or 1 hour,
+following pi's idle cache warming). It turns amber in the last minute and a
+grey snowflake with `cold` once it expired.
+
+Colours have one job each: **cyan** is you and what's active, **violet** the
+assistant and its helpers, **mint** okay or alive, **amber** needs your
+attention, **pink** something broke. Grey is detail.
+
+### Dock
+
+Everything that comes and goes sits above the box. It takes no space when
+there's nothing to show.
+
+- **agents:** running subagents from pi-subagents: role, goal, time, tokens.
+- **todos:** the todo list from rpiv-todo, as a progress bar, what's in
+  progress and what's next. A finished list shows "all done" for a minute, then
+  leaves.
+- **running:** background work from pi-background-tasks. Dev servers show a
+  green dot and their port while up, vanish when stopped on purpose, and turn
+  red only when they crash. Jobs show their running time, then their result for
+  a minute.
+
+Alt+V cycles the dock between compact (one line per section), normal (a few
+lines and `+n more`) and full (everything).
+
+### Transcript
+
+- **Headers:** `you · 18:19` above your messages, `claude · 18:19 · 12.4s`
+  above each answer (with the model's brand icon).
+- **Markdown:** headings with an accent bar, Note/Warning/Tip callouts, inline
+  code chips, code blocks with a neutral background and a language label.
+- **Tool rows:** one compact row per tool call, with a per-tool icon, the
+  command, and the status on the right (`✓ 3ms · 22 lines`). Consecutive calls
+  are drawn together. Click a row to open its output right under it; Ctrl+O
+  opens all of them.
+- **Compaction:** pi's compaction block becomes a quiet divider line. Click it,
+  or press Ctrl+O, to read the summary.
+- **Memory:** pi-observational-memory's steps are hidden in the chat; with Ctrl+O
+  each answer's header lists what was saved. Its warnings and errors stay
+  visible.
+- **Thinking:** shown by default; `/tau` → Chat: thinking hides it (pi's Ctrl+T
+  collapses it to a label instead).
+
+## Keys and commands
+
+| Key or command | Effect |
 |---|---|
-| `/tau` | Settings overlay |
-| `/tau on` · `/tau off` | Enable or restore pi's built-in interface |
-| `/tau nova` · `calm` · `bold` · `mono` | Switch look |
-| `/tau perf` | Start render timing; run again for a report |
-| `/tau perf off` | Stop render timing |
+| `Alt+V` | Dock size: compact → normal → full |
+| `Alt+A` | Live agent inspector (pi-subagents' `/subagents-fleet`) |
+| `Ctrl+O` | Expand or collapse tool output, compaction summary and memory steps |
+| click a tool row | Expand or collapse that row only |
+| `Esc Esc` | Stop the answer (one Esc when the setting is off) |
+| `/tau` | Settings |
+| `/tau keys` | This list, in pi |
+| `/tau on` · `/tau off` | Switch Tau on, or back to pi's own interface |
+| `/tau nova` · `calm` · `bold` · `mono` | Switch the look |
+| `/tau perf` · `/tau perf off` | Start render timing (run again for a report) · stop it |
+| `/hotkeys` | All of pi's keys, Tau's under "Extensions" |
+
+## Settings
+
+`/tau` opens a searchable settings panel. Changes save to `~/.pi/agent/tau.json`,
+and only values that differ from the defaults are written, so new defaults
+reach you.
+
+| Setting | Values | Default |
+|---|---|---|
+| Tau interface | on, off | on |
+| Look | nova, calm, bold, mono | nova |
+| Icons | nerd, unicode, ascii | nerd |
+| Header | tau (cards), pi (pi's own), none | tau |
+| Dock: size | compact, normal, full | normal |
+| Chat: thinking | on, off | on |
+| Editor: model and thinking | on, off | on |
+| Editor: Esc twice to stop | on, off | on |
+| Footer: Working directory, Git branch, Session name, Context bar, Cost, Cache expiry | on, off | on |
+
+## Works with
+
+Tau reads these extensions when they're loaded and stays quiet when they're not:
+
+| Extension | What Tau shows | How it reads it |
+|---|---|---|
+| pi-background-tasks | Jobs and servers in the dock and footer | Its host interface |
+| rpiv-todo | The todo list in the dock | Its session entries and tool results |
+| pi-subagents | Running agents in the dock, Alt+A inspector | Its in-process event-bus RPC |
+| pi-observational-memory | Memory steps on Ctrl+O, the compaction marker | Its session entries and settings |
+
+## Claude subscription limits
+
+When the current model runs on a Claude subscription login (OAuth), the footer
+shows how much of the 5-hour and 7-day windows is used: `5h 35% · 7d 35%`.
+The numbers turn amber at 80% and pink at 95%, with the time to the reset once
+a window is nearly full.
+
+- **From your answers.** Every Claude answer carries its account's limits in
+  its response headers, so the numbers update with each answer at no extra
+  cost. Readings are kept per account (the `anthropic-organization-id` header),
+  so a second login, such as the one the memory extension uses, never mixes in.
+- **Shared between windows.** All pi windows share the last reading through
+  `~/.pi/agent/tau-usage.json`, so a new or reloaded window shows it at once.
+- **A fallback request.** Only when no window has a reading from the last
+  5 minutes does Tau ask `api.anthropic.com/api/oauth/usage` (the endpoint
+  Claude Code's `/usage` reads) with your login's token. It's rate-limited:
+  after a 429 every window pauses, and the last reading stays on screen.
+
+Both sources are undocumented by Anthropic and read defensively: anything
+unexpected means no reading, never an error. The token is never logged or
+stored by Tau.
+
+## How Tau touches pi
+
+Most of Tau uses pi's extension API: custom header, footer and editor, widgets,
+Markdown transformers, tool and entry renderers, shortcuts, commands and
+events. Two things have no API, so Tau reaches into pi's internals, each
+guarded so that pi's own behaviour returns if pi changes them:
+
+- **The compaction block** (`CompactionSummaryMessageComponent`). Its drawing is
+  swapped for the divider line. With Tau off or unloaded, pi draws its panel.
+- **Scrolling when a tool row opens** (`getPrimaryScrollView`). In pi's
+  fullscreen view the bottom stays pinned, so a row in the upper half would
+  seem to open upwards. Tau pauses the follow so the row stays put; pi then
+  shows its "Jump to latest message".
+
+pi also has fixed behaviour Tau can't change: an empty line above every tool
+row group and custom entry, the "Session compacted N times" note after a
+reload, and the blue background of your messages (your pi theme's
+`userMessageBg`).
 
 ## Speed
 
@@ -50,27 +264,31 @@ Rendering runs on pi's interactive path, so Tau treats every frame as a budget:
 2. The per-token hot path (`message_update`) **only records a timestamp**.
 3. Usage totals are **incremental**, never re-summed from the session per frame.
 4. Layout is measured on **plain text**; styling is applied last.
-5. **No subprocesses or file reads** while rendering. Git branch comes from pi's watcher.
-6. A 1 Hz timer runs **only while the agent works**.
+5. **No subprocesses or file reads** while rendering. The git branch comes from
+   pi's watcher.
+6. A 1 Hz timer runs **only while something is running**.
 
 `npm run bench` on a 140-column footer:
 
 ```
-tau footer, unchanged frame (cached)       0.40 µs/render
-tau footer, changed every frame (rebuild)  9.22 µs/render
-naive footer, 500-message session          7.62 µs/render
+tau footer, unchanged frame (cached)           0.35 µs/render
+tau footer, changed every frame (rebuild)     11.33 µs/render
+naive footer, 500-message session              6.67 µs/render
 ```
 
-## Install
+## Troubleshooting
 
-```bash
-pi install ~/tau            # adds the local path to "packages" in ~/.pi/agent/settings.json
-pi remove npm:pi-beautiful-tui@0.2.4   # if installed: both replace the same components
-```
-
-Tau replaces the header, footer and editor. Disable other extensions that do the
-same (for example pi-beautiful-tui), because the last one to set them wins. Tau
-warns at startup when it detects pi-beautiful-tui.
+- **Boxes or question marks instead of icons:** no Nerd Font. Install one, or
+  `/tau` → Icons → unicode.
+- **A change doesn't show:** `/reload` the pi window. Each window keeps the Tau
+  code it started with.
+- **No Claude limits:** the model isn't on a subscription login (API keys have
+  no limits to show), or the usage endpoint is pausing after a 429. The next
+  answer brings them back.
+- **Header, footer or editor look like another package's:** another extension
+  replaces them too. Remove it, or `/tau off`.
+- **Something looks wrong:** `/tau off` brings pi's own interface back at once.
+  Please report what you saw.
 
 ## Development
 
@@ -79,15 +297,18 @@ npm run link-pi     # symlink pi's packages from your local pi install (no downl
 npm run check       # typecheck + tests
 npm run bench       # render benchmark
 npm run preview -- nova nerd dark   # print the chrome in real colours, no pi needed
-pi --no-extensions -e ~/tau   # try it in isolation
+pi --no-extensions -e ~/tau         # try it in isolation
 ```
 
 Tests use Node's built-in test runner with native TypeScript (Node 22.18+).
+Node runs TypeScript by stripping types, so constructor parameter properties
+and other TypeScript-only runtime syntax are not allowed.
 
-## Roadmap
+Layout: `src/tau.ts` wires everything to pi; `src/core` holds pure logic
+(config, layout, context math); `src/integrations` reads other extensions and
+Anthropic's limits; `src/ui` draws. Visual changes are checked in a real kitty
+window, not only by tests.
 
-- **v0.2 tool cards:** diffs for edits, bash cards with exit code and duration,
-  read previews with syntax highlighting. Collapsed by default, cached by content.
-- **v0.3 dock:** todos, background tasks, subagents and memory as live widgets.
-- **v0.4 palette:** `ctrl+k` for commands, models, sessions and skills; context
-  inspector; session tree browser.
+## License
+
+MIT

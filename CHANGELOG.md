@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- README rewritten: install, recommended pi settings, everything on screen,
+  keys, settings, companion extensions, limits, and where Tau reaches into pi.
 - Dock above the editor box for background tasks and extension statuses; the
   footer is fixed at two rows so the box never moves.
 - Background tasks through pi-background-tasks' host interface, with a recap
@@ -44,10 +46,8 @@
 - /tau "Chat: thinking" shows or hides the model's thinking (display only;
   pi's Ctrl+T still collapses it).
 - Claude subscription limits next to the cost: "5h 34% · 7d 61%", amber from
-  80 %, red from 95 %, with the time to reset once nearly full. Read from the
-  usage endpoint Claude Code's /usage uses, for the current model's login
-  (every 5 minutes and after answers at most once a minute, backing off on
-  429). Undocumented and read defensively.
+  80 %, red from 95 %, with the time to reset once nearly full, for the
+  current model's login. Undocumented and read defensively.
 - Esc twice to stop while the agent works (setting: Editor: Esc twice to stop).
 - Readable transcript: a "you · 13:31" header in the user's block and a
   "claude · 13:31 · 4.2s" header above each answer; headings with an accent
