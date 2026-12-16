@@ -41,6 +41,13 @@ test("row 1: folder and branch on the left; cost and cache time on the right", (
 	assert.match(row1!, new RegExp(`^ ${FOLDER}  ~/projects/tau · ${BRANCH} main · build footer +\\$1\\.23 · ${FLAME} 4:12$`, "u"));
 });
 
+test("row 1 right side: subscription limits first, then cost, then cache", () => {
+	const state = liveState();
+	state.limits = { observedAt: 1_000_000, windows: [{ key: "5h", used: 34 }, { key: "7d", used: 61 }] };
+	const [row1] = footerFor(state).render(170).map(plain);
+	assert.match(row1!, new RegExp(`5h 34% · 7d 61% · \\$1\\.23 · ${FLAME} 4:12$`, "u"));
+});
+
 test("row 2: status on the left; the context bar and its numbers on the right", () => {
 	const [, row2] = footerFor(liveState()).render(170).map(plain);
 	assert.match(row2!, new RegExp(`^ ${DOT}  Ready +[𜴳🯦┃]+ 42% · 420k of 1M$`, "u"));

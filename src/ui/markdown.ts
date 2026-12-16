@@ -97,10 +97,8 @@ export function userHeader(markdown: string, time: string, style: MarkdownStyle,
 		// Non-breaking spaces: Markdown would collapse ordinary ones.
 		return [`${first.trimEnd()}${"\u00a0".repeat(room + (first.length - first.trimEnd().length))}${label}`, ...rest].join("\n");
 	}
-	// One newline: the header and the text are one paragraph, so pi adds no empty line between them.
-	// A first line of only "-" or "=" would turn the header into a heading, so keep a blank line then.
-	const joint = /^\s*(?:-+|=+)\s*$/.test(first) ? "\n\n" : "\n";
-	return `${label}${joint}${markdown}`;
+	// Its own paragraph, so pi puts one empty line under it, like under Claude's header.
+	return `${label}\n\n${markdown}`;
 }
 
 function findClosingFence(lines: readonly string[], from: number, opener: string): number {

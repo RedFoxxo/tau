@@ -75,8 +75,8 @@ test("a short first line carries 'you · time' at its right edge; otherwise the 
 	assert.equal(short.split("\n").length, 1, "no extra line");
 	assert.match(plain(short).replaceAll("\u00a0", " "), /^hi! +u {2}you · 13:31$/);
 	assert.equal(visibleWidth(short), 40);
-	assert.match(plain(userHeader("x".repeat(39), "13:31", style, 40)), /^u {2}you · 13:31\nx{39}$/, "too long: header line");
-	assert.match(plain(userHeader("- item", "13:31", style, 40)), /^u {2}you · 13:31\n- item$/, "a list keeps its first line clean");
+	assert.match(plain(userHeader("x".repeat(39), "13:31", style, 40)), /^u {2}you · 13:31\n\nx{39}$/, "too long: header line, an empty line under it like Claude's");
+	assert.match(plain(userHeader("- item", "13:31", style, 40)), /^u {2}you · 13:31\n\n- item$/, "a list keeps its first line clean");
 	assert.match(plain(userHeader("hi!\nmore", "13:31", style, 40)), /you · 13:31\nmore$/, "only the first line changes");
 	assert.match(plain(userHeader("---\nx", "13:31", style, 40)), /13:31\n\n---/, "a rule line can't turn the header into a heading");
 });

@@ -60,7 +60,8 @@ export class TurnHeaderComponent implements Component {
 	}
 
 	render(_width: number): string[] {
-		return ["", turnHeader(this.kit(), this.turn, this.duration(this.turn.at))];
+		// pi already leaves an empty line above custom entries.
+		return [turnHeader(this.kit(), this.turn, this.duration(this.turn.at))];
 	}
 
 	invalidate(): void {}

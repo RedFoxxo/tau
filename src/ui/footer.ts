@@ -105,13 +105,14 @@ export class TauFooter {
 		if (f.model && state.modelId) {
 			spend.push(seg(state.modelProvider ? `${state.modelProvider} / ${state.modelId}` : state.modelId, 6, paint.accent));
 		}
-		if (f.cost && state.ledger.cost > 0) spend.push(seg(formatCost(state.ledger.cost), 5, kit.fx ? paint.warning : paint.muted));
-		if (cache) spend.push(cacheSegment(kit, cache));
+		// Subscription limits first, then what it costs, then the cache.
 		if (state.limits && state.limits.windows.length > 0) {
 			const styled = limitsText(kit, state.limits, this.deps.wallNow());
 			const text = styled.replace(/\x1b\[[0-9;]*m/g, "");
 			spend.push({ text, priority: 4, paint: (t) => (t === text ? styled : paint.muted(t)) });
 		}
+		if (f.cost && state.ledger.cost > 0) spend.push(seg(formatCost(state.ledger.cost), 5, kit.fx ? paint.warning : paint.muted));
+		if (cache) spend.push(cacheSegment(kit, cache));
 
 		// Row 2 · what Tau is doing (left) and how full the context is (right).
 		const doing: Segment[] = [];
