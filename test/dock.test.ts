@@ -4,7 +4,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { defaultConfig } from "../src/core/config.ts";
 import type { BgTask } from "../src/integrations/bgtasks.ts";
 import type { Todo } from "../src/integrations/todos.ts";
-import { dockItems, dockTasks, FINISHED_VISIBLE_MS, TauDock } from "../src/ui/dock.ts";
+import { dockItems, dockTasks, FINISHED_VISIBLE_MS, TauDock, TODOS_DONE_VISIBLE_MS } from "../src/ui/dock.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const dock = (statuses: Map<string, string> | undefined, config = defaultConfig(), tasks?: BgTask[], now = 1_000_000, todos?: Todo[]) =>
@@ -75,7 +75,7 @@ test("todos: a progress line, what is in progress, the next ones, the rest count
 		{ id: 6, subject: "Shimmer", status: "pending" },
 	];
 	const lines = dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain);
-	assert.match(lines[1]!, /^ {2}todos {4}[━╸]+ 1\/6$/);
+	assert.match(lines[1]!, /^ {2}todos {4}[𜴳🯦]+ 1\/6$/u);
 	assert.match(lines[2]!, /^ {11}● Agents in the dock$/);
 	assert.match(lines[3]!, /^ {11}○ Todos in the dock$/);
 	assert.match(lines[6]!, /^ {11}\+1 more$/);
@@ -93,4 +93,26 @@ test("a finished list collapses to one line", () => {
 	const lines = dock(new Map(), defaultConfig(), undefined, 1_000_000, [{ id: 1, subject: "x", status: "completed" }]).render(100).map(plain);
 	assert.equal(lines.length, 3);
 	assert.match(lines[1]!, /1\/1 \S all done$/);
+});
+
+test("a finished list stays for a minute, then leaves the dock", () => {
+	let now = 1_000_000;
+	let todos: Todo[] = [{ id: 1, subject: "x", status: "completed" }];
+	const d = new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => todos, now: () => now });
+	assert.match(d.render(100).map(plain).join("\n"), /all done/);
+	now += TODOS_DONE_VISIBLE_MS - 1;
+	assert.match(d.render(100).map(plain).join("\n"), /all done/, "still there just before the minute is up");
+	now += 1;
+	assert.deepEqual(d.render(100), [], "gone after a minute");
+	// A new list (or a reopened todo) shows again, and a fresh minute starts when it is done.
+	todos = [...todos, { id: 2, subject: "y", status: "pending" }];
+	assert.match(d.render(100).map(plain).join("\n"), /1\/2/);
+	todos = [todos[0]!, { id: 2, subject: "y", status: "completed" }];
+	now += 10 * 60_000;
+	assert.match(d.render(100).map(plain).join("\n"), /2\/2 \S all done/);
+});
+
+test("an unfinished list never times out", () => {
+	const todos: Todo[] = [{ id: 1, subject: "x", status: "pending" }];
+	assert.match(dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain).join("\n"), /0\/1/);
 });

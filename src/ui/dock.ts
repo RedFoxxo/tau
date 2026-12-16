@@ -41,6 +41,8 @@ const CACHE_DUPLICATES = new Set(["cache-timestamp-pi"]);
 const TASK_DUPLICATES = new Set(["background-tasks"]);
 /** Finished tasks stay in the dock this long, then only the footer recap remains. */
 export const FINISHED_VISIBLE_MS = 5 * 60_000;
+/** A list with every todo done shows "all done" this long, then leaves the dock. */
+export const TODOS_DONE_VISIBLE_MS = 60_000;
 const MAX_FINISHED = 3;
 const INDENT = "  ";
 const ITEM_GAP = "     ";
@@ -48,6 +50,9 @@ const ITEM_GAP = "     ";
 export class TauDock {
 	private cacheKey = "";
 	private cached: string[] = [];
+	/** The finished list (by its key) and when the dock first saw it finished. */
+	private doneKey = "";
+	private doneAt = 0;
 	private readonly theme: Theme;
 	private readonly deps: DockDeps;
 
@@ -67,15 +72,16 @@ export class TauDock {
 		const taskKey = shown.map((t) => `${t.id}:${t.status}:${t.status === "running" ? Math.floor((now - t.startTime) / 1_000) : ""}`).join(",");
 		const todos = this.deps.todos();
 		const todoKey = todos ? todos.map((t) => `${t.id}${t.status}${t.subject}`).join("\u0002") : "";
-		const key = `${width}|${config.preset}|${config.icons}|${items.join("\u0001")}|${taskKey}|${todoKey}`;
+		const view = todos ? todoView(todos) : undefined;
+		const todosShown = view !== undefined && this.todosStillShown(view, todoKey, now);
+		const key = `${width}|${config.preset}|${config.icons}|${items.join("\u0001")}|${taskKey}|${todoKey}|${todosShown}`;
 		if (key === this.cacheKey) return this.cached;
 		this.cacheKey = key;
 
 		const kit = getKit(this.theme, config.preset, config.icons);
 		const label = (name: string) => kit.paint.dim(name.padEnd(LABEL_WIDTH));
 		const blocks: string[][] = [];
-		const view = todos ? todoView(todos) : undefined;
-		if (view) blocks.push(todoLines(kit, view, width, label));
+		if (view && todosShown) blocks.push(todoLines(kit, view, width, label));
 		const lines: string[] = [];
 		if (shown.length > 0) {
 			const row = shown.map((t) => taskItem(kit, t, now)).join(ITEM_GAP);
@@ -90,6 +96,16 @@ export class TauDock {
 
 	invalidate(): void {
 		this.cacheKey = "";
+	}
+
+	/** Open lists always show; a finished one for TODOS_DONE_VISIBLE_MS after it was first seen finished. */
+	private todosStillShown(view: TodoView, todoKey: string, now: number): boolean {
+		if (view.done < view.total) return true;
+		if (todoKey !== this.doneKey) {
+			this.doneKey = todoKey;
+			this.doneAt = now;
+		}
+		return now - this.doneAt < TODOS_DONE_VISIBLE_MS;
 	}
 }
 

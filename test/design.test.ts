@@ -32,7 +32,10 @@ test("thin nerd icons get one space, wide ones two, plain icons one", () => {
 	assert.equal(nerd.gap(nerd.icons.thinking), " ", "bulb");
 	assert.equal(nerd.gap(nerd.icons.branch), " ", "branch");
 	assert.equal(nerd.gap(nerd.icons.latency), " ", "hourglass");
+	assert.equal(nerd.gap(nerd.icons.cacheWarm), " ", "flame");
+	assert.equal(nerd.gap(nerd.icons.cacheCold), " ", "snowflake");
 	assert.equal(nerd.gap(nerd.icons.cwd), "  ", "folder");
+	assert.equal(nerd.gap(nerd.icons.status), nerd.gap(nerd.icons.cwd), "status dot spaced like the folder");
 	assert.equal(nerd.gap(nerd.icons.ready), "  ", "check circle");
 	assert.equal(nerd.gap(CLAUDE), "  ", "claude logo");
 	assert.equal(nerd.gap("●"), " ", "ordinary symbols get one space");

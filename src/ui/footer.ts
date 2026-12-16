@@ -162,16 +162,21 @@ function recapSegments(kit: Kit, recap: LiveState["recap"]): Segment[] {
 }
 
 /**
- *  Ready                                  calm: a green check, a grey word
- * ● Working 0:12 · esc twice to stop       the dot breathes, light sweeps across "Working"
- * ● Working 0:12 · esc again to stop       after the first Esc (amber)
- * ● Compacting 0:03                        the same motion in amber
+ * ●  Ready                                 calm: a green dot, a grey word
+ * ●  Working 0:12 · esc twice to stop      the dot breathes, light sweeps across "Working"
+ * ●  Working 0:12 · esc again to stop      after the first Esc (amber)
+ * ●  Compacting 0:03                       the same motion in amber
+ *
+ * One dot in every state (only its colour changes), followed by the folder
+ * icon's gap so the word lines up under the path in row 1.
  */
 function activitySegment(kit: Kit, activity: Activity, frame: number, doubleEscape: boolean, armed: boolean): Segment {
 	const { paint, spinner, icons, gap, fx } = kit;
+	const dot = icons.status;
+	const space = gap(icons.cwd);
 	if (activity.kind === "ready") {
-		const text = `${icons.ready}${gap(icons.ready)}Ready`;
-		return { text, priority: 0, paint: () => paint.success(icons.ready) + gap(icons.ready) + paint.muted("Ready") };
+		const text = `${dot}${space}Ready`;
+		return { text, priority: 0, paint: () => paint.success(dot) + space + paint.muted("Ready") };
 	}
 	const working = activity.kind === "working";
 	const label = working ? "Working" : "Compacting";
@@ -182,43 +187,42 @@ function activitySegment(kit: Kit, activity: Activity, frame: number, doubleEsca
 	if (fx) {
 		const p = fx.palette;
 		const [base, peak] = working ? [p.cyan, p.glow] : [p.amber, p.glow];
-		const text = `● ${label} ${clock}${hint}`;
+		const text = `${dot}${space}${label} ${clock}${hint}`;
 		return {
 			text,
 			priority: 0,
 			paint: (t) =>
 				t === text
-					? `${fx.pulse("●", frame, working ? p.violet : p.pink, base)} ${fx.shimmer(label, frame, base, peak)} ${paint.muted(clock)}${hintPaint(hint)}`
+					? `${fx.pulse(dot, frame, working ? p.violet : p.pink, base)}${space}${fx.shimmer(label, frame, base, peak)} ${paint.muted(clock)}${hintPaint(hint)}`
 					: paint.accent(t),
 		};
 	}
 	const index = ((frame % spinner.frames.length) + spinner.frames.length) % spinner.frames.length;
 	const glyph = spinner.plain[index] ?? "*";
 	const styled = spinner.frames[index] ?? glyph;
-	const text = `${glyph} ${label} ${clock}${hint}`;
+	const text = `${glyph}${space}${label} ${clock}${hint}`;
 	const tone = working ? paint.accent : paint.warning;
-	return { text, priority: 0, paint: (t) => (t === text ? `${styled} ${tone(label)} ${paint.muted(clock)}${hintPaint(hint)}` : tone(t)) };
+	return { text, priority: 0, paint: (t) => (t === text ? `${styled}${space}${tone(label)} ${paint.muted(clock)}${hintPaint(hint)}` : tone(t)) };
 }
 
 /**
- * 󰈸 4:12  the prompt cache is warm (flame; turns pink in its last minute)
- * 󰜗 cold  it expired: the next request pays full price (snowflake)
+ *  4:12  the prompt cache is warm (grey flame; amber in its last minute)
+ * 󰜗 cold  it expired: the next request pays full price (grey snowflake)
  */
 function cacheSegment(kit: Kit, cache: CacheState): Segment {
-	const { paint, icons, gap, fx } = kit;
+	const { paint, icons, gap } = kit;
 	if (cache.kind === "expired") {
 		const text = `${icons.cacheCold}${gap(icons.cacheCold)}cold`;
-		const cold = fx ? (t: string) => fx.fg(fx.palette.cyan, t) : paint.accent;
-		return { text, priority: 3, paint: (t) => (t === text ? cold(icons.cacheCold) + gap(icons.cacheCold) + paint.muted("cold") : cold(t)) };
+		return { text, priority: 3, paint: (t) => (t === text ? paint.muted(icons.cacheCold) + gap(icons.cacheCold) + paint.muted("cold") : paint.muted(t)) };
 	}
 	const urgent = cache.remainingMs <= CACHE_WARN_MS;
 	const time = formatClock(cache.remainingMs + 999);
 	const text = `${icons.cacheWarm}${gap(icons.cacheWarm)}${time}`;
-	const flame = urgent ? paint.error : paint.warning;
+	const flame = urgent ? paint.warning : paint.muted;
 	return {
 		text,
 		priority: 3,
-		paint: (t) => (t === text ? flame(icons.cacheWarm) + gap(icons.cacheWarm) + (urgent ? paint.error : paint.muted)(time) : flame(t)),
+		paint: (t) => (t === text ? flame(icons.cacheWarm) + gap(icons.cacheWarm) + (urgent ? paint.warning : paint.muted)(time) : flame(t)),
 	};
 }
 

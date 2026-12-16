@@ -29,6 +29,8 @@ export interface Icons {
 	readonly latency: string;
 	readonly done: string;
 	readonly ready: string;
+	/** The footer status dot (Ready / Working / Compacting), sized like the folder icon. */
+	readonly status: string;
 	readonly running: string;
 	readonly failed: string;
 	readonly killed: string;
@@ -125,12 +127,13 @@ const ICONS: Record<IconSet, Icons> = {
 		latency: "\u{f4e3}", // oct-hourglass
 		done: "\u{f42e}", // oct-check
 		ready: "\u{f4a4}", // oct-check_circle_fill
+		status: "\uf111", // fa-circle: as wide as the folder and on its centre line
 		running: "\u{f46a}", // oct-sync
 		failed: "\u{f52f}", // oct-x_circle
 		killed: "\u{f46e}", // oct-stop
 		agent: "\u{f4be}", // oct-dependabot
 		tasks: "\u{f489}", // oct-terminal
-		cacheWarm: "\u{f0238}", // md-fire
+		cacheWarm: "\uf490", // oct-flame
 		cacheCold: "\u{f0717}", // md-snowflake
 		todoActive: "●",
 		todoPending: "○",
@@ -159,6 +162,7 @@ const ICONS: Record<IconSet, Icons> = {
 		latency: "↦",
 		done: "✓",
 		ready: "✓",
+		status: "●",
 		running: "⟳",
 		failed: "✗",
 		killed: "■",
@@ -193,6 +197,7 @@ const ICONS: Record<IconSet, Icons> = {
 		latency: "->",
 		done: "ok",
 		ready: "ok",
+		status: "*",
 		running: "~",
 		failed: "x",
 		killed: "#",
@@ -230,6 +235,8 @@ const NARROW_NERD = new Set([
 	"\u{f46a}", // oct-sync
 	"\u{f46e}", // oct-stop
 	"\u{f489}", // oct-terminal
+	"\uf490", // oct-flame
+	"\u{f0717}", // md-snowflake
 ]);
 
 export function iconGap(iconSet: IconSet, icon: string): string {

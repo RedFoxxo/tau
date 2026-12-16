@@ -31,18 +31,34 @@ test("returns the same array while nothing changes", () => {
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const FOLDER = "\uf4d4";
 const BRANCH = "\uf418";
-const FLAME = "\u{f0238}";
+const FLAME = "\uf490"; // oct-flame, the same Octicons family as the folder
 const SNOW = "\u{f0717}";
-const READY = "\uf4a4";
+/** The status dot: the same glyph whatever Tau is doing, only its colour changes; folder-sized (fa-circle). */
+const DOT = "\uf111";
 
 test("row 1: folder and branch on the left; cost and cache time on the right", () => {
 	const [row1] = footerFor(liveState()).render(170).map(plain);
-	assert.match(row1!, new RegExp(`^ ${FOLDER}  ~/projects/tau · ${BRANCH} main · build footer +\\$1\\.23 · ${FLAME}  4:12$`, "u"));
+	assert.match(row1!, new RegExp(`^ ${FOLDER}  ~/projects/tau · ${BRANCH} main · build footer +\\$1\\.23 · ${FLAME} 4:12$`, "u"));
 });
 
 test("row 2: status on the left; the context bar and its numbers on the right", () => {
 	const [, row2] = footerFor(liveState()).render(170).map(plain);
-	assert.match(row2!, new RegExp(`^ ${READY}  Ready +[━╸┃]+ 42% · 420k of 1M$`));
+	assert.match(row2!, new RegExp(`^ ${DOT}  Ready +[𜴳🯦┃]+ 42% · 420k of 1M$`, "u"));
+});
+
+test("the status word lines up under the path in every state", () => {
+	const column = (row: string, word: string) => row.indexOf(word);
+	const state = liveState();
+	const [row1, ready] = footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain);
+	const pathAt = column(row1!, "~/projects");
+	assert.equal(column(ready!, "Ready"), pathAt, "Ready");
+	state.runStartedAt = 0;
+	state.bump();
+	assert.equal(column(footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain)[1]!, "Working"), pathAt, "Working");
+	state.runStartedAt = null;
+	state.compactingSince = 40_000;
+	state.bump();
+	assert.equal(column(footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain)[1]!, "Compacting"), pathAt, "Compacting");
 });
 
 test("no folder badge: the path is plain text with a full-size icon", () => {
@@ -60,11 +76,11 @@ test("while working: spinner, Working, elapsed time and how to stop", () => {
 	const state = liveState();
 	state.runStartedAt = 0;
 	const [, row2] = footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain);
-	assert.match(row2!, /^ ● Working 0:42 · esc twice to stop +[━╸┃]+ 42%/);
+	assert.match(row2!, /^ \uf111  Working 0:42 · esc twice to stop +[𜴳🯦┃]+ 42%/u);
 	state.runStartedAt = null;
 	state.compactingSince = 40_000;
 	state.bump();
-	assert.match(footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain)[1]!, /^ \S Compacting 0:02/);
+	assert.match(footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain)[1]!, /^ \uf111  Compacting 0:02/);
 });
 
 test("the working line animates: light moves across the word over time", () => {
@@ -88,10 +104,10 @@ test("after the first Esc the hint says to press it again", () => {
 test("cache: a flame with the time left while warm, a snowflake once it went cold", () => {
 	const state = liveState();
 	state.cacheClock = { activeAt: 1_000_000 - 4.5 * 60_000, ttlMs: 5 * 60_000 };
-	assert.match(plain(footerFor(state).render(170)[0]!), new RegExp(`${FLAME}  0:30$`, "u"));
+	assert.match(plain(footerFor(state).render(170)[0]!), new RegExp(`${FLAME} 0:30$`, "u"));
 	state.cacheClock = { activeAt: 0, ttlMs: 5 * 60_000 };
 	state.bump();
-	assert.match(plain(footerFor(state).render(170)[0]!), new RegExp(`${SNOW}  cold$`, "u"));
+	assert.match(plain(footerFor(state).render(170)[0]!), new RegExp(`${SNOW} cold$`, "u"));
 });
 
 test("details are opt-in and get their own row", () => {
@@ -113,7 +129,7 @@ test("narrow terminals keep the essentials: folder, cache, status and bar", () =
 			["folder", /tau/],
 			["cache", /4:12/],
 			["status", /Ready/],
-			["bar", /[━╸┃]+ 42%/],
+			["bar", /[𜴳🯦┃]+ 42%/u],
 		] as const) {
 			assert.match(text, pattern, `${name} @${width}`);
 		}
@@ -124,9 +140,9 @@ test("narrow terminals keep the essentials: folder, cache, status and bar", () =
 test("the compaction marker always shows, but never in the last two cells", () => {
 	const state = liveState();
 	state.compactionAt = 1_000_000 - 16_384; // pi's default reserve: 98%
-	const bar = /([━╸┃]+) \d+%/.exec(plain(footerFor(state).render(170)[1]!))![1]!;
+	const bar = /([𜴳🯦┃]+) \d+%/u.exec(plain(footerFor(state).render(170)[1]!))![1]!;
 	assert.ok(bar.includes("┃"));
-	assert.ok(bar.endsWith("━━"), `track after the marker: ${bar}`);
+	assert.ok(bar.endsWith("𜴳𜴳"), `track after the marker: ${bar}`);
 });
 
 test("the model shows in the footer only when enabled", () => {
@@ -145,5 +161,5 @@ test("the footer recaps running background work next to the status", () => {
 	const state = liveState();
 	state.recap = { tasks: 2, agents: 1 };
 	const [, row2] = footerFor(state).render(170).map(plain);
-	assert.match(row2!, new RegExp(`^ ${READY}  Ready · \\S  1 agent · \\S 2 tasks +[━╸┃]+`));
+	assert.match(row2!, new RegExp(`^ ${DOT}  Ready · \\S  1 agent · \\S 2 tasks +[𜴳🯦┃]+`, "u"));
 });

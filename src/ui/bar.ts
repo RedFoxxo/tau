@@ -1,7 +1,11 @@
-// The slim progress line shared by the context bar and the todo progress:
+// The progress bar shared by the context bar and the todo progress:
 //
-//   ━━━━━━━━━━━━━━━━╸━━━━━━━━━┃━━━━━━
+//   𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳┃𜴳𜴳𜴳𜴳𜴳𜴳
 //   └ fill: cyan → violet ┘ └ dim track ┘ amber marker
+//
+// A band half a cell tall, centred in the line (same space above and below),
+// so it reads clearly without sitting on the bottom like ▆. Kitty draws octant
+// U+1CD33 itself, so cells join seamlessly.
 //
 // The same gradient as the editor box, so the bar belongs to it. The fill's end
 // shifts to amber and pink as the level rises; the track stays quiet.
@@ -10,7 +14,10 @@ import { barCells, type Cell } from "../core/context.ts";
 import type { Level } from "../core/format.ts";
 import type { Kit } from "./design.ts";
 
-const GLYPH: Record<Cell, string> = { full: "━", half: "╸", empty: "━", marker: "┃" };
+const BAND = "\u{1CD33}"; // BLOCK OCTANT-3456: the middle half of the cell
+// A half-filled cell is drawn whole: a half-width band would leave an empty
+// gap before the track, which reads as a break in a band this thick.
+const GLYPH: Record<Cell, string> = { full: BAND, half: BAND, empty: BAND, marker: "┃" };
 const ASCII: Record<Cell, string> = { full: "=", half: "-", empty: ".", marker: "|" };
 
 export interface Bar {

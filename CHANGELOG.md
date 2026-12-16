@@ -9,9 +9,14 @@
 - The cache countdown follows pi's idle cache warming.
 - Todos from rpiv-todo in the dock: a progress line, what is in progress, the
   next ones (rpiv-todo's own overlay is switched off with maxWidgetLines 0).
+  A finished list shows "all done" for a minute, then leaves the dock.
 - Modern working line: a breathing dot and light sweeping across "Working".
-- Slim gradient context bar, matching the editor box.
-- Cache shows a flame with the time left, then a snowflake when it went cold.
+  Ready, Working and Compacting share the same dot (only its colour changes)
+  and line up under the path.
+- Gradient context bar, matching the editor box: a half-height band centred
+  in the line (octant U+1CD33, drawn by kitty), shared with the todo progress.
+- Cache shows a flame with the time left, then a snowflake when it went cold;
+  both grey like the other numbers, amber in the last minute (Octicons flame).
 - Esc twice to stop while the agent works (setting: Editor: Esc twice to stop).
 
 ## [0.3.0]

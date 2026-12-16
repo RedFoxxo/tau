@@ -18,8 +18,8 @@ import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient } from "./integrations/bgtasks.ts";
-import { replayTodos, TODO_TOOL, todosFromDetails } from "./integrations/todos.ts";
-import { TauDock } from "./ui/dock.ts";
+import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
+import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
 import { TauEditor } from "./ui/editor.ts";
 import { TauFooter } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
@@ -122,6 +122,21 @@ export default function tau(pi: ExtensionAPI) {
 	/** rpiv-todo's list as saved on the branch (session start, switch, tree navigation). */
 	const snapshotTodos = (ctx: ExtensionContext) => {
 		state.todos = replayTodos(ctx.sessionManager.getBranch());
+		redrawWhenDoneExpires(state.todos);
+	};
+
+	/** The dock hides a finished list after a minute; redraw then, even if nothing else does. */
+	let doneTimer: ReturnType<typeof setTimeout> | undefined;
+	const redrawWhenDoneExpires = (todos: readonly Todo[] | undefined) => {
+		if (doneTimer) clearTimeout(doneTimer);
+		doneTimer = undefined;
+		const view = todos ? todoView(todos) : undefined;
+		if (!view || view.done < view.total) return;
+		doneTimer = setTimeout(() => {
+			doneTimer = undefined;
+			state.bump();
+		}, TODOS_DONE_VISIBLE_MS + 100);
+		doneTimer.unref?.();
 	};
 
 	const snapshotAll = (ctx: ExtensionContext) => {
@@ -362,6 +377,7 @@ export default function tau(pi: ExtensionAPI) {
 		const todos = todosFromDetails((event.result as { details?: unknown } | undefined)?.details);
 		if (!todos) return;
 		state.todos = todos;
+		redrawWhenDoneExpires(todos);
 		state.bump();
 	});
 
