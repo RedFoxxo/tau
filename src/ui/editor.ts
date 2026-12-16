@@ -236,7 +236,8 @@ export class TauEditor extends CustomEditor {
 
 		const filledCount = layout.filter((c) => c === "full" || c === "half").length;
 		const fillRamp = fx ? fx.ramp(Math.max(1, filledCount), fx.palette.mint, levelColor(kit, level)) : undefined;
-		const marker = fx ? (t: string) => fx.fg(fx.palette.amber, t) : paint.warning;
+		// A landmark, not a warning: amber is kept for "act now".
+		const marker = fx ? (t: string) => fx.fg(fx.palette.glow, t) : paint.text;
 
 		let bar = "";
 		let filledIndex = 0;

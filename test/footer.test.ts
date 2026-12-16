@@ -196,3 +196,22 @@ test("when the place and the spend don't fit on one row, the spend gets a row of
 	assert.match(rows[2]!, /Ready/);
 	assert.equal(footerFor(liveState()).render(170).length, 2, "two rows when it all fits");
 });
+
+test("amber means 'act now': cost, branch and the compaction marker stay out of it at rest", async () => {
+	const { getKit } = await import("../src/ui/design.ts");
+	const { fakeTheme } = await import("./fixtures.ts");
+	const { slimBar } = await import("../src/ui/bar.ts");
+	const kit = getKit(fakeTheme(), "nova", "nerd");
+	const open = (paint: (t: string) => string) => paint("x").split("x")[0]!;
+	const amber = open(kit.paint.warning);
+	const violet = open(kit.paint.secondary);
+	const state = liveState();
+	state.compactionAt = 600_000;
+	const text = footerFor(state).render(160).join("\n");
+	assert.ok(text.includes("$1.23"));
+	assert.ok(!text.includes(amber), "nothing amber in a calm footer");
+	// The context bar's cyan→violet fill may use violet; the branch may not.
+	assert.ok(!text.includes(`${violet}${BRANCH}`) && !text.includes(`${violet}${BRANCH} main`), "violet is the assistant's colour, not the branch's");
+	const bar = slimBar(kit, 20, 30, "ok", 60).styled;
+	assert.ok(!bar.includes(amber), "the compaction marker is not amber");
+});

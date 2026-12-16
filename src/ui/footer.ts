@@ -99,7 +99,7 @@ export class TauFooter {
 			const path = shortenPath(state.cwd, this.deps.home, Math.max(MIN_PATH, Math.floor(width / 3)));
 			place.push(seg(`${kit.icons.cwd}${kit.gap(kit.icons.cwd)}${path}`, 2, paint.muted));
 		}
-		if (f.branch && branch) place.push(seg(`${kit.icons.branch}${kit.gap(kit.icons.branch)}${branch}`, 4, kit.fx ? paint.secondary : paint.accent));
+		if (f.branch && branch) place.push(seg(`${kit.icons.branch}${kit.gap(kit.icons.branch)}${branch}`, 4, paint.muted));
 		if (f.session && state.sessionName) place.push(seg(state.sessionName, 7, paint.dim));
 		const spend: Segment[] = [];
 		if (f.model && state.modelId) {
@@ -111,7 +111,7 @@ export class TauFooter {
 			const text = styled.replace(/\x1b\[[0-9;]*m/g, "");
 			spend.push({ text, priority: 4, paint: (t) => (t === text ? styled : paint.muted(t)) });
 		}
-		if (f.cost && state.ledger.cost > 0) spend.push(seg(formatCost(state.ledger.cost), 5, kit.fx ? paint.warning : paint.muted));
+		if (f.cost && state.ledger.cost > 0) spend.push(seg(formatCost(state.ledger.cost), 5, paint.muted));
 		if (cache) spend.push(cacheSegment(kit, cache));
 
 		// Row 2 · what Tau is doing (left) and how full the context is (right).

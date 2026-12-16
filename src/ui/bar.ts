@@ -34,7 +34,8 @@ export function slimBar(kit: Kit, percent: number, cells: number, level: Level, 
 	const filled = layout.filter((c) => c === "full" || c === "half").length;
 	const ramp = fx ? fx.ramp(Math.max(2, filled), fx.palette.cyan, levelColor(kit, level)) : undefined;
 	const track = fx ? (t: string) => fx.fg(fx.palette.track, t) : paint.dim;
-	const marker = fx ? (t: string) => fx.fg(fx.palette.amber, t) : paint.warning;
+	// A landmark, not a warning: amber is kept for "act now".
+	const marker = fx ? (t: string) => fx.fg(fx.palette.glow, t) : paint.text;
 	const fill = paint.level(level);
 
 	let styled = "";
