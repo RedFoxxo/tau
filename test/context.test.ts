@@ -17,13 +17,14 @@ test("per-model reserve override wins over the global one", () => {
 
 test("observational memory in ratio mode triggers earlier", () => {
 	const settings = { "observational-memory": { compactAfterTokensMode: "ratio" } };
-	assert.deepEqual(compactionPoint({ ...base, memoryLoaded: true, settings }), { tokens: 680_000, source: "memory" });
+	const measured = { realTokens: 100_000, memoryEstimate: 100_000, overhead: 0 };
+	assert.deepEqual(compactionPoint({ ...base, memoryLoaded: true, settings, ...measured }), { tokens: 680_000, source: "memory" });
 	// Ignored when the extension is not loaded.
 	assert.equal(compactionPoint({ ...base, settings })?.source, "pi");
 });
 
 test("observational memory defaults to a fixed 81k trigger", () => {
-	assert.equal(compactionPoint({ ...base, memoryLoaded: true, settings: {} })?.tokens, 81_000);
+	assert.equal(compactionPoint({ ...base, memoryLoaded: true, settings: {}, realTokens: 50_000, memoryEstimate: 50_000, overhead: 0 })?.tokens, 81_000);
 });
 
 test("no point when compaction is disabled and memory is absent", () => {
@@ -44,8 +45,8 @@ test("barCells fills with half-cell precision and places the marker", () => {
 test("the memory threshold is converted to real tokens: fixed part (prompt, tools) + factor × threshold", () => {
 	const base = { window: 1_000_000, provider: "anthropic", modelId: "claude", memoryLoaded: true };
 	const settings = { "observational-memory": { compactAfterTokensMode: "ratio", compactAfterTokensRatio: 0.35 } }; // 350k on its estimate
-	// No answer yet: nothing to convert with, the raw threshold.
-	assert.deepEqual(compactionPoint({ ...base, settings }), { tokens: 350_000, source: "memory" });
+	// No answer yet: nothing to convert with, so no marker.
+	assert.equal(compactionPoint({ ...base, settings }), undefined);
 	// Young session: real 40k, estimate 5k, fixed part 35k measured at the first answer → 35k + 1 × 350k.
 	assert.deepEqual(compactionPoint({ ...base, settings, realTokens: 40_000, memoryEstimate: 5_000, overhead: 35_000 }), { tokens: 385_000, source: "memory" });
 	// Long session: real 699k, estimate 398k, fixed part 30k → factor (699k − 30k) / 398k ≈ 1.68 → about 618k.
@@ -65,4 +66,13 @@ test("memory estimate: pi's own estimate of each conversation message since the 
 	const withoutCompaction = memoryEstimate(entries.slice(0, 1), (m) => Math.ceil(JSON.stringify(m).length / 4));
 	assert.ok(estimate > withoutCompaction, "counts from the first kept entry on");
 	assert.equal(memoryEstimate([{ type: "custom", id: "x", customType: "y" }], () => 99), 0, "custom entries don't count");
+});
+
+test("before the first answer the memory threshold can't be placed: hidden unless pi's point comes first anyway", () => {
+	const base = { window: 1_000_000, provider: "anthropic-team", modelId: "claude-opus-5-5", memoryLoaded: true };
+	const early = { "observational-memory": { compactAfterTokensMode: "ratio", compactAfterTokensRatio: 0.35 } };
+	assert.equal(compactionPoint({ ...base, settings: early }), undefined);
+	// Its real point is never below its raw threshold, so pi's 600k is certainly first.
+	const settings = { ...early, "observational-memory": { compactAfterTokensMode: "ratio" }, compaction: { modelOverrides: { "anthropic-team/claude-opus-5-5": { reserveTokens: 400_000 } } } };
+	assert.deepEqual(compactionPoint({ ...base, settings }), { tokens: 600_000, source: "pi" });
 });

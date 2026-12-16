@@ -55,11 +55,17 @@ export function compactionPoint(input: CompactionInputs): CompactionPoint | unde
 		// measured at the first answer, the factor (tokenizer drift) from the current numbers.
 		const real = input.realTokens ?? undefined;
 		const estimate = input.memoryEstimate;
-		let scaled = tokens;
+		let scaled: number | undefined;
 		if (real && estimate && estimate > 0) {
 			const overhead = Math.max(0, Math.min(input.overhead ?? 0, real));
 			const factor = Math.max(1, (real - overhead) / estimate);
 			scaled = Math.round(overhead + factor * tokens);
+		}
+		if (scaled === undefined) {
+			// Not measurable yet (no answer). Its real point is never below the raw threshold,
+			// so pi's point is certainly first when it is lower; otherwise no marker at all.
+			const pi = candidates.find((c) => c.source === "pi");
+			return pi && pi.tokens <= tokens ? pi : undefined;
 		}
 		if (scaled < window) candidates.push({ tokens: scaled, source: "memory" });
 	}
