@@ -122,7 +122,14 @@ export default function tau(pi: ExtensionAPI) {
 	/** rpiv-todo's list as saved on the branch (session start, switch, tree navigation). */
 	const snapshotTodos = (ctx: ExtensionContext) => {
 		state.todos = replayTodos(ctx.sessionManager.getBranch());
+		// A list that was already done in the saved session finished long ago: don't show it again.
+		state.todosDoneAt = allDone(state.todos) ? 0 : undefined;
 		redrawWhenDoneExpires(state.todos);
+	};
+
+	const allDone = (todos: readonly Todo[] | undefined): boolean => {
+		const view = todos ? todoView(todos) : undefined;
+		return view !== undefined && view.done === view.total;
 	};
 
 	/** The dock hides a finished list after a minute; redraw then, even if nothing else does. */
@@ -130,12 +137,13 @@ export default function tau(pi: ExtensionAPI) {
 	const redrawWhenDoneExpires = (todos: readonly Todo[] | undefined) => {
 		if (doneTimer) clearTimeout(doneTimer);
 		doneTimer = undefined;
-		const view = todos ? todoView(todos) : undefined;
-		if (!view || view.done < view.total) return;
+		if (!allDone(todos) || !state.todosDoneAt) return;
+		const left = state.todosDoneAt + TODOS_DONE_VISIBLE_MS - Date.now();
+		if (left <= 0) return;
 		doneTimer = setTimeout(() => {
 			doneTimer = undefined;
 			state.bump();
-		}, TODOS_DONE_VISIBLE_MS + 100);
+		}, left + 100);
 		doneTimer.unref?.();
 	};
 
@@ -211,6 +219,7 @@ export default function tau(pi: ExtensionAPI) {
 					statuses: () => footerDataRef?.getExtensionStatuses(),
 					tasks: () => (bgTasks?.connected ? bgTasks.tasks : undefined),
 					todos: () => state.todos,
+					todosDoneAt: () => state.todosDoneAt,
 					now: () => Date.now(),
 				}),
 			{ placement: "aboveEditor" },
@@ -376,6 +385,9 @@ export default function tau(pi: ExtensionAPI) {
 		if (event.toolName !== TODO_TOOL || event.isError) return;
 		const todos = todosFromDetails((event.result as { details?: unknown } | undefined)?.details);
 		if (!todos) return;
+		// The minute starts when the list becomes done; later calls on a done list keep the time.
+		if (!allDone(todos)) state.todosDoneAt = undefined;
+		else if (!allDone(state.todos) || state.todosDoneAt === undefined) state.todosDoneAt = Date.now();
 		state.todos = todos;
 		redrawWhenDoneExpires(todos);
 		state.bump();

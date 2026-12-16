@@ -31,6 +31,8 @@ export interface DockDeps {
 	readonly tasks: () => readonly BgTask[] | undefined;
 	/** rpiv-todo's current list, or undefined when there is none. */
 	readonly todos: () => readonly Todo[] | undefined;
+	/** When the list became all done (Date.now()), 0 if it was already done when restored. Without it the dock times from when it first sees the list done. */
+	readonly todosDoneAt?: () => number | undefined;
 	/** Wall clock (Date.now). */
 	readonly now: () => number;
 }
@@ -98,9 +100,11 @@ export class TauDock {
 		this.cacheKey = "";
 	}
 
-	/** Open lists always show; a finished one for TODOS_DONE_VISIBLE_MS after it was first seen finished. */
+	/** Open lists always show; a finished one for TODOS_DONE_VISIBLE_MS after it was finished. */
 	private todosStillShown(view: TodoView, todoKey: string, now: number): boolean {
 		if (view.done < view.total) return true;
+		const doneAt = this.deps.todosDoneAt?.();
+		if (doneAt !== undefined) return now - doneAt < TODOS_DONE_VISIBLE_MS;
 		if (todoKey !== this.doneKey) {
 			this.doneKey = todoKey;
 			this.doneAt = now;

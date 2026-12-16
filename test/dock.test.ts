@@ -112,6 +112,15 @@ test("a finished list stays for a minute, then leaves the dock", () => {
 	assert.match(d.render(100).map(plain).join("\n"), /2\/2 \S all done/);
 });
 
+test("the minute counts from when the list was finished, not from when the dock first saw it", () => {
+	const todos: Todo[] = [{ id: 1, subject: "x", status: "completed" }];
+	const at = (doneAt: number | undefined, now: number) =>
+		new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => todos, todosDoneAt: () => doneAt, now: () => now }).render(100);
+	assert.match(at(1_000_000 - 30_000, 1_000_000).map(plain).join("\n"), /all done/, "finished 30 s ago: still there");
+	assert.deepEqual(at(1_000_000 - TODOS_DONE_VISIBLE_MS, 1_000_000), [], "finished a minute ago: gone");
+	assert.deepEqual(at(0, 1_000_000), [], "finished in an earlier session (restored on resume): never shown");
+});
+
 test("an unfinished list never times out", () => {
 	const todos: Todo[] = [{ id: 1, subject: "x", status: "pending" }];
 	assert.match(dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain).join("\n"), /0\/1/);

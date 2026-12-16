@@ -36,6 +36,8 @@ export class LiveState {
 	recap: { readonly tasks: number; readonly agents: number } = { tasks: 0, agents: 0 };
 	/** rpiv-todo's current list, if any. */
 	todos: readonly Todo[] | undefined;
+	/** Date.now() when every todo became done; 0 when the list was already done in the saved session. */
+	todosDoneAt: number | undefined;
 	/** Wall-clock time until which a second Esc stops the run (0 when not armed). */
 	escArmedUntil = 0;
 	/** performance.now() when compaction started, or null. */
