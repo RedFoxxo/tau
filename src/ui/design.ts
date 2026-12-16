@@ -28,6 +28,7 @@ export interface Icons {
 	readonly speed: string;
 	readonly latency: string;
 	readonly done: string;
+	readonly ready: string;
 	readonly stall: string;
 	readonly bash: string;
 	readonly contextFiles: string;
@@ -59,6 +60,13 @@ type Paint = (text: string) => string;
 export interface Kit {
 	readonly preset: Preset;
 	readonly icons: Icons;
+	/**
+	 * Space after an icon. Nerd Font icons get two: terminals such as kitty draw
+	 * them over the following cell, leaving one cell of air before the text.
+	 */
+	readonly iconGap: string;
+	/** Brand icon for a model: Claude, OpenAI, Google, or a sparkle. */
+	readonly modelIcon: (provider: string | undefined, modelId: string) => string;
 	readonly lines: Lines;
 	/** True when the model chip draws a padded background pill. */
 	readonly chip: boolean;
@@ -79,7 +87,12 @@ export interface Kit {
 		readonly level: (level: Level) => Paint;
 		readonly thinking: (level: ThinkingLevel) => Paint;
 	};
-	readonly spinner: { readonly frames: readonly string[]; readonly intervalMs: number };
+	readonly spinner: {
+		readonly frames: readonly string[];
+		/** The same frames without colour, for measuring. */
+		readonly plain: readonly string[];
+		readonly intervalMs: number;
+	};
 }
 
 const ICONS: Record<IconSet, Icons> = {
@@ -101,6 +114,7 @@ const ICONS: Record<IconSet, Icons> = {
 		speed: "\u{f427}", // oct-rocket
 		latency: "\u{f4e3}", // oct-hourglass
 		done: "\u{f42e}", // oct-check
+		ready: "\u{f4a4}", // oct-check_circle_fill
 		stall: "\u{f421}", // oct-alert
 		bash: "\u{f489}", // oct-terminal
 		contextFiles: "\u{f405}", // oct-book
@@ -125,6 +139,7 @@ const ICONS: Record<IconSet, Icons> = {
 		speed: "»",
 		latency: "↦",
 		done: "✓",
+		ready: "✓",
 		stall: "‖",
 		bash: "$",
 		contextFiles: "▤",
@@ -149,6 +164,7 @@ const ICONS: Record<IconSet, Icons> = {
 		speed: ">>",
 		latency: "->",
 		done: "ok",
+		ready: "ok",
 		stall: "||",
 		bash: "$",
 		contextFiles: "=",
@@ -157,6 +173,24 @@ const ICONS: Record<IconSet, Icons> = {
 		extensions: "+",
 	},
 };
+
+/** Model brand icons from the Nerd Font set (Codicons and Devicons). */
+const NERD_BRANDS: ReadonlyArray<[RegExp, string]> = [
+	[/claude|anthropic/, "\u{ec82}"], // cod-claude
+	[/(^|[^a-z])(gpt|o[1-9]|codex|chatgpt)|openai/, "\u{ec81}"], // cod-openai
+	[/gemini|gemma|google|vertex/, "\u{e7f0}"], // dev-google
+	[/copilot/, "\u{f4b8}"], // oct-copilot
+];
+const NERD_SPARKLE = "\u{ec10}"; // cod-sparkle
+/** kitty draws a Nerd Font icon two cells wide over the space after it, so two spaces leave one cell of air. */
+const NERD_ICON_GAP = "  ";
+
+export function brandIcon(iconSet: IconSet, provider: string | undefined, modelId: string): string {
+	if (iconSet !== "nerd") return ICONS[iconSet].model;
+	const subject = `${provider ?? ""} ${modelId}`.toLowerCase();
+	for (const [pattern, icon] of NERD_BRANDS) if (pattern.test(subject)) return icon;
+	return NERD_SPARKLE;
+}
 
 const ROUNDED: Box = { tl: "╭", tr: "╮", bl: "╰", br: "╯", v: "│" };
 
@@ -255,6 +289,8 @@ function buildNova(theme: Theme, iconSet: IconSet): Kit {
 	return {
 		preset: "nova",
 		icons: ICONS[iconSet],
+		iconGap: iconSet === "nerd" ? NERD_ICON_GAP : " ",
+		modelIcon: (provider, id) => brandIcon(iconSet, provider, id),
 		lines,
 		chip: false,
 		fx,
@@ -275,6 +311,7 @@ function buildNova(theme: Theme, iconSet: IconSet): Kit {
 		},
 		spinner: {
 			frames: spinner.frames.map((frame, i) => `${spinRamp[i] ?? ""}${frame}\x1b[39m`),
+			plain: spinner.frames,
 			intervalMs: spinner.intervalMs,
 		},
 	};
@@ -296,6 +333,8 @@ function buildThemed(theme: Theme, preset: Preset, iconSet: IconSet): Kit {
 	return {
 		preset,
 		icons: ICONS[iconSet],
+		iconGap: iconSet === "nerd" ? NERD_ICON_GAP : " ",
+		modelIcon: (provider, id) => brandIcon(iconSet, provider, id),
 		lines,
 		chip: preset === "bold",
 		fx: undefined,
@@ -314,6 +353,6 @@ function buildThemed(theme: Theme, preset: Preset, iconSet: IconSet): Kit {
 			level: (l) => levelPaint[l],
 			thinking: thinkingPainter((lvl) => (mono ? fg("muted") : fg(THINKING_TOKENS[lvl] ?? "muted"))),
 		},
-		spinner: { frames: spinnerSpec.frames.map(spinnerPaint), intervalMs: spinnerSpec.intervalMs },
+		spinner: { frames: spinnerSpec.frames.map(spinnerPaint), plain: spinnerSpec.frames, intervalMs: spinnerSpec.intervalMs },
 	};
 }

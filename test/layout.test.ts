@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { layoutRow, type Measure, type Segment } from "../src/core/layout.ts";
+import { layoutResponsive, layoutRow, type Measure, type Segment } from "../src/core/layout.ts";
 
 const measure: Measure = {
 	width: (s) => s.length,
@@ -33,4 +33,19 @@ test("truncates the last remaining segment", () => {
 test("ignores empty segments and returns nothing for zero width", () => {
 	assert.equal(layoutRow([plain("", 0)], [plain("x", 0)], opts(3)), "  x");
 	assert.equal(layoutRow([plain("x", 0)], [], opts(0)), "");
+});
+
+test("layoutResponsive keeps one row when it fits, dropping optional segments first", () => {
+	const left = [plain("~/tau", 2), plain("session", 7)];
+	const right = [plain("bar 42%", 1), plain("420k of 1M", 6)];
+	assert.deepEqual(layoutResponsive(left, right, opts(40), 3), [layoutRow(left, right, opts(40))]);
+	assert.deepEqual(layoutResponsive(left, right, opts(20), 3), [`~/tau${" ".repeat(8)}bar 42%`]);
+});
+
+test("layoutResponsive splits into two rows instead of dropping essentials", () => {
+	const rows = layoutResponsive([plain("~/projects/tau", 2)], [plain("bar 42%", 1), plain("cache 4:12", 3)], opts(24), 3);
+	assert.equal(rows.length, 2);
+	assert.match(rows[0]!, /^~\/projects\/tau/);
+	assert.match(rows[1]!, /^bar 42% · cache 4:12/);
+	for (const row of rows) assert.equal(row.length, 24);
 });

@@ -134,13 +134,13 @@ export class TauEditor extends CustomEditor {
 		const level = this.deps.thinking();
 		let mode: Piece | undefined;
 		if (this.isBash()) {
-			mode = { text: `${icons.bash} bash`, paint: (t) => bold(fx ? fx.fg(fx.token("bashMode"), t) : this.borderColor(t)) };
+			mode = { text: `${icons.bash}${kit.iconGap}bash`, paint: (t) => bold(fx ? fx.fg(fx.token("bashMode"), t) : this.borderColor(t)) };
 		} else if (level !== "off") {
-			mode = { text: `${icons.thinking} ${level}`, paint: (t) => bold(fx ? paint.thinking(level)(t) : this.borderColor(t)) };
+			mode = { text: `${icons.thinking}${kit.iconGap}${level}`, paint: (t) => bold(fx ? paint.thinking(level)(t) : this.borderColor(t)) };
 		}
 
 		if (!model) return mode ? [[mode]] : [];
-		const head: Piece = { text: `${icons.model} `, paint: paint.accent };
+		const head: Piece = { text: `${kit.modelIcon(model.provider, model.id)}${kit.iconGap}`, paint: paint.accent };
 		const provider: Piece[] = model.provider
 			? [
 					{ text: model.provider, paint: paint.muted },

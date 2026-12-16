@@ -7,9 +7,10 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { getAgentDir, VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { applySetting, defaultConfig, loadConfig, saveConfig, type TauConfig } from "./core/config.ts";
+import { type CacheClock, cacheState, nextCacheClock } from "./core/cache.ts";
 import { compactionPoint } from "./core/context.ts";
 import { buildInventory } from "./core/inventory.ts";
 import type { Measure } from "./core/layout.ts";
@@ -31,8 +32,12 @@ const measure: Measure = {
 
 type AssistantLike = {
 	role: string;
-	usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: { total: number } };
+	timestamp?: number;
+	usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number; cost: { total: number } };
 };
+
+/** PI_CACHE_RETENTION=long asks providers for 1-hour prompt caching. */
+const longRetention = () => process.env.PI_CACHE_RETENTION === "long";
 
 export default function tau(pi: ExtensionAPI) {
 	const configPath = join(getAgentDir(), "tau.json");
@@ -48,6 +53,7 @@ export default function tau(pi: ExtensionAPI) {
 	let unsubscribeFooter: (() => void) | undefined;
 
 	const getConfig = () => config;
+	let themeOf: (() => Theme) | undefined;
 	const isTui = (ctx: ExtensionContext) => ctx.hasUI && ctx.mode === "tui";
 
 	// ---- snapshots ---------------------------------------------------------
@@ -92,13 +98,18 @@ export default function tau(pi: ExtensionAPI) {
 		});
 	};
 
+	/** Re-reads totals and the cache clock from the branch (session start, switch, tree navigation). */
 	const rebuildLedger = (ctx: ExtensionContext) => {
 		state.ledger.reset();
+		let clock: CacheClock | undefined;
 		for (const entry of ctx.sessionManager.getBranch()) {
 			if (entry.type === "message" && entry.message.role === "assistant") {
-				state.ledger.add((entry.message as AssistantLike).usage);
+				const message = entry.message as AssistantLike;
+				state.ledger.add(message.usage);
+				clock = nextCacheClock(clock, message.usage, message.timestamp ?? Date.now(), longRetention());
 			}
 		}
+		state.cacheClock = clock;
 	};
 
 	const snapshotAll = (ctx: ExtensionContext) => {
@@ -116,6 +127,8 @@ export default function tau(pi: ExtensionAPI) {
 	const applyWorkingIndicator = (ctx: ExtensionContext) => {
 		const kit = getKit(ctx.ui.theme, config.preset, config.icons);
 		ctx.ui.setWorkingIndicator({ frames: [...kit.spinner.frames], intervalMs: kit.spinner.intervalMs });
+		// Tau's status line (ready / working) replaces pi's separate working row.
+		ctx.ui.setWorkingVisible(!config.footer.timer || config.editor.spinnerInBorder);
 	};
 
 	const applyHeader = (ctx: ExtensionContext) => {
@@ -127,6 +140,7 @@ export default function tau(pi: ExtensionAPI) {
 	const install = (ctx: ExtensionContext) => {
 		if (!isTui(ctx) || installed) return;
 		installed = true;
+		themeOf = () => ctx.ui.theme;
 		applyHeader(ctx);
 		ctx.ui.setFooter((tui, theme, footerData) => {
 			footerTui = tui;
@@ -145,6 +159,7 @@ export default function tau(pi: ExtensionAPI) {
 				perf,
 				home,
 				now: () => performance.now(),
+				wallNow: () => Date.now(),
 			});
 			return {
 				render: (width: number) => footer.render(width),
@@ -181,6 +196,7 @@ export default function tau(pi: ExtensionAPI) {
 		ctx.ui.setFooter(undefined);
 		ctx.ui.setEditorComponent(undefined);
 		ctx.ui.setWorkingIndicator();
+		ctx.ui.setWorkingVisible(true);
 		unsubscribeFooter?.();
 		unsubscribeFooter = undefined;
 	};
@@ -202,21 +218,39 @@ export default function tau(pi: ExtensionAPI) {
 			return;
 		}
 		if (prev.header !== next.header) applyHeader(ctx);
-		if (prev.preset !== next.preset || prev.icons !== next.icons) applyWorkingIndicator(ctx);
+		applyWorkingIndicator(ctx);
 		state.bump();
+		syncTicker();
 	};
 
-	// ---- live timer (only while a run is active) -----------------------------
+	// ---- tick: spinner speed while busy, 1 Hz for the cache countdown, else none ----
 
-	const startTicker = () => {
+	const busy = () => state.runStartedAt !== null || state.compactingSince !== null;
+	const tickInterval = (): number | undefined => {
+		if (busy()) return config.footer.timer && themeOf ? getKit(themeOf(), config.preset, config.icons).spinner.intervalMs : TICK_MS;
+		if (config.footer.cacheTimer && cacheState(state.cacheClock, Date.now())?.kind === "warm") return TICK_MS;
+		return undefined;
+	};
+	let tickEvery: number | undefined;
+
+	const syncTicker = () => {
+		const every = tickInterval();
+		if (every === tickEvery && (ticker || every === undefined)) return;
 		stopTicker();
-		ticker = setInterval(() => footerTui?.requestRender(), TICK_MS);
+		tickEvery = every;
+		if (every === undefined) return;
+		ticker = setInterval(() => {
+			footerTui?.requestRender();
+			// Re-plans itself when a run ends or the countdown has shown "expired".
+			if (tickInterval() !== tickEvery) syncTicker();
+		}, every);
 		ticker.unref?.();
 	};
 
 	const stopTicker = () => {
 		if (ticker) clearInterval(ticker);
 		ticker = undefined;
+		tickEvery = undefined;
 	};
 
 	const warnAboutConflicts = (ctx: ExtensionContext) => {
@@ -242,6 +276,7 @@ export default function tau(pi: ExtensionAPI) {
 			install(ctx);
 			if (isTui(ctx)) warnAboutConflicts(ctx);
 		}
+		syncTicker();
 	});
 
 	pi.on("session_shutdown", () => {
@@ -255,7 +290,7 @@ export default function tau(pi: ExtensionAPI) {
 		const now = performance.now();
 		tracker.start(now);
 		state.runStartedAt = now;
-		startTicker();
+		syncTicker();
 		state.bump();
 	});
 
@@ -272,16 +307,17 @@ export default function tau(pi: ExtensionAPI) {
 		if (message.role !== "assistant") return;
 		tracker.messageEnd(performance.now(), message.usage?.output ?? 0);
 		state.ledger.add(message.usage);
+		state.cacheClock = nextCacheClock(state.cacheClock, message.usage, Date.now(), longRetention());
 		snapshotContext(ctx);
 		state.bump();
 	});
 
 	pi.on("agent_settled", (_event, ctx) => {
-		stopTicker();
 		state.lastRun = tracker.finish(performance.now()) ?? state.lastRun;
 		state.runStartedAt = null;
 		snapshotContext(ctx);
 		state.bump();
+		syncTicker();
 	});
 
 	pi.on("model_select", (_event, ctx) => {
@@ -300,9 +336,23 @@ export default function tau(pi: ExtensionAPI) {
 		state.bump();
 	});
 
+	pi.on("session_before_compact", () => {
+		state.compactingSince = performance.now();
+		state.bump();
+		syncTicker();
+	});
+
 	pi.on("session_compact", (_event, ctx) => {
+		state.compactingSince = null;
 		snapshotContext(ctx);
 		state.bump();
+		syncTicker();
+	});
+
+	pi.on("session_compact_failed", () => {
+		state.compactingSince = null;
+		state.bump();
+		syncTicker();
 	});
 
 	pi.on("session_tree", (_event, ctx) => {

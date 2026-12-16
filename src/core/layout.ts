@@ -67,3 +67,38 @@ export function layoutRow(left: readonly Segment[], right: readonly Segment[], o
 	const padding = Math.max(0, width - total()) + (l.length > 0 && r.length > 0 ? gap : 0);
 	return `${render(l)}${" ".repeat(padding)}${render(r)}`;
 }
+
+/**
+ * Lays out one row, or two when the essential segments (priority <= `essential`)
+ * of both sides cannot share a line. Non-essential segments are dropped first,
+ * least important first; essential ones are never dropped, only split onto a
+ * second row (place first, facts right-aligned below).
+ */
+export function layoutResponsive(
+	left: readonly Segment[],
+	right: readonly Segment[],
+	options: RowOptions,
+	essential: number,
+): string[] {
+	const { measure, width } = options;
+	const gap = options.gap ?? 2;
+	const sepWidth = measure.width(options.separator);
+	const widthOf = (segs: readonly Segment[]) =>
+		segs.reduce((sum, s) => sum + measure.width(s.text), 0) + Math.max(0, segs.length - 1) * sepWidth;
+	const total = (l: readonly Segment[], r: readonly Segment[]) =>
+		widthOf(l) + widthOf(r) + (l.length > 0 && r.length > 0 ? gap : 0);
+
+	let l = left.filter((s) => s.text.length > 0);
+	let r = right.filter((s) => s.text.length > 0);
+	// Drop optional segments, least important first, until the row fits.
+	while (total(l, r) > width) {
+		const optional = [...l, ...r].filter((s) => s.priority > essential);
+		if (optional.length === 0) break;
+		const worst = optional.reduce((a, b) => (b.priority >= a.priority ? b : a));
+		l = l.filter((s) => s !== worst);
+		r = r.filter((s) => s !== worst);
+	}
+	if (total(l, r) <= width) return [layoutRow(l, r, options)];
+	// Essentials don't fit side by side: give each side its own row.
+	return [layoutRow(left, [], options), layoutRow(right, [], options)];
+}

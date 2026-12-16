@@ -124,3 +124,9 @@ test("narrow widths fall back to pi's plain editor", () => {
 	ed.setText("x");
 	assert.doesNotMatch(ed.render(6).map(strip).join(""), /[╭╮╰╯]/);
 });
+
+test("the label stays while working: no spinner in the border by default", () => {
+	const ed = editor("calm", { model: MODEL, working: true });
+	ed.setText("hi");
+	assert.match(strip(ed.render(80)[0]!), /anthropic-team \/ claude-opus-5-5/);
+});

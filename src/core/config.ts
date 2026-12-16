@@ -12,12 +12,13 @@ export const FOOTER_SEGMENTS = [
 	"session",
 	"model",
 	"context",
+	"cost",
+	"cacheTimer",
+	"timer",
+	"statuses",
 	"tokens",
 	"cache",
-	"cost",
-	"timer",
 	"lastRun",
-	"statuses",
 ] as const;
 
 export type Preset = (typeof PRESETS)[number];
@@ -34,7 +35,7 @@ export interface TauConfig {
 	editor: {
 		/** Show the model and thinking level (or bash mode) in the editor's top border. */
 		modeLabel: boolean;
-		/** Show pi's working spinner inside the editor border instead of a separate row. */
+		/** Draw pi's working spinner into the box's top border (replaces the label while working). */
 		spinnerInBorder: boolean;
 		/** Draw the context bar, with the compaction marker, into the editor's bottom border. */
 		contextBar: boolean;
@@ -52,15 +53,17 @@ export function defaultConfig(): TauConfig {
 			branch: true,
 			session: true,
 			model: false,
-			context: false,
-			tokens: true,
-			cache: true,
+			context: true,
 			cost: true,
+			cacheTimer: true,
 			timer: true,
-			lastRun: true,
 			statuses: true,
+			// Details, off by default: they rarely change what you do next.
+			tokens: false,
+			cache: false,
+			lastRun: false,
 		},
-		editor: { modeLabel: true, spinnerInBorder: true, contextBar: true },
+		editor: { modeLabel: true, spinnerInBorder: false, contextBar: false },
 	};
 }
 
@@ -131,12 +134,33 @@ export function loadConfig(path: string): { config: TauConfig; warnings: string[
 	}
 }
 
-/** Atomic write: a crash mid-save never leaves a half-written file. */
+/**
+ * Saves only the values that differ from the defaults, so a future change of a
+ * default reaches users who never touched that setting. Atomic: a crash
+ * mid-save never leaves a half-written file.
+ */
 export function saveConfig(path: string, config: TauConfig): void {
 	mkdirSync(dirname(path), { recursive: true });
 	const tmp = `${path}.${process.pid}.tmp`;
-	writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+	writeFileSync(tmp, `${JSON.stringify(diffFromDefaults(config), null, 2)}\n`, "utf8");
 	renameSync(tmp, path);
+}
+
+/** The parts of `config` that differ from `defaultConfig()`. */
+export function diffFromDefaults(config: TauConfig): Partial<TauConfig> {
+	return (diff(config, defaultConfig()) ?? {}) as Partial<TauConfig>;
+}
+
+function diff(value: unknown, base: unknown): unknown {
+	if (isRecord(value) && isRecord(base)) {
+		const out: Record<string, unknown> = {};
+		for (const [key, v] of Object.entries(value)) {
+			const d = diff(v, base[key]);
+			if (d !== undefined) out[key] = d;
+		}
+		return Object.keys(out).length > 0 ? out : undefined;
+	}
+	return value === base ? undefined : value;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

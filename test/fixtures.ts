@@ -40,12 +40,17 @@ export function liveState(): LiveState {
 	s.thinking = "high";
 	s.context = { percent: 42, tokens: 420_000, window: 1_000_000 };
 	s.ledger.add({ input: 1_200, output: 3_400, cacheRead: 80_000, cacheWrite: 2_000, cost: { total: 1.23 } });
+	s.cacheClock = { activeAt: 1_000_000 - 48_000, ttlMs: 5 * 60_000 };
 	s.lastRun = { durationMs: 32_000, ttftMs: 1_200, outputTokens: 3_400, tps: 84.2, stalls: 1, stallMs: 1_500 };
 	return s;
 }
 
-export function footerFor(state: LiveState, config: TauConfig = defaultConfig(), now = () => 0) {
-	const statuses = new Map([["bg", "⏵ 2 tasks"]]);
+export function footerFor(
+	state: LiveState,
+	config: TauConfig = defaultConfig(),
+	now = () => 0,
+	statuses: Map<string, string> = new Map([["bg", "⏵ 2 tasks"]]),
+) {
 	const footerData: FooterData = { getGitBranch: () => "main", getExtensionStatuses: () => statuses };
 	return new TauFooter(fakeTheme(), {
 		state,
@@ -55,6 +60,7 @@ export function footerFor(state: LiveState, config: TauConfig = defaultConfig(),
 		perf: new Perf(),
 		home: "/home/me",
 		now,
+		wallNow: () => 1_000_000,
 	});
 }
 

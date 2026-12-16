@@ -68,6 +68,7 @@ for (const preset of presets) {
 		perf: new Perf(),
 		home: "/home/me",
 		now: () => 0,
+		wallNow: () => 1_000_000,
 	});
 
 	console.log(theme.fg("dim", `── ${preset} · ${icons} ${"─".repeat(Math.max(0, width - preset.length - icons.length - 7))}`));

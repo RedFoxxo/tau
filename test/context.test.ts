@@ -38,4 +38,5 @@ test("barCells fills with half-cell precision and places the marker", () => {
 	assert.deepEqual(barCells(0, 4, 75), ["empty", "empty", "marker", "empty"]);
 	assert.deepEqual(barCells(100, 3, 100), ["full", "full", "marker"]);
 	assert.deepEqual(barCells(10, 0), []);
+	assert.deepEqual(barCells(0, 5, 98, 2), ["empty", "empty", "marker", "empty", "empty"]);
 });

@@ -17,13 +17,14 @@ const SEGMENT_LABELS: Record<FooterSegment, string> = {
 	branch: "Git branch",
 	session: "Session name",
 	model: "Model",
-	context: "Context meter",
-	tokens: "Tokens",
-	cache: "Cache hit",
+	context: "Context bar",
 	cost: "Cost",
-	timer: "Run timer",
-	lastRun: "Last run speed",
+	cacheTimer: "Cache expiry",
+	timer: "Status line (ready / working)",
 	statuses: "Extension statuses",
+	tokens: "Details: tokens in/out",
+	cache: "Details: cache hit %",
+	lastRun: "Details: last reply",
 };
 
 function toggle(value: boolean): string {
@@ -52,14 +53,14 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 		{
 			id: "editor.spinnerInBorder",
 			label: "Editor: spinner in border",
-			description: "Applies to new editors (after /reload or a new session)",
+			description: "Replaces the model label while working; applies after /reload",
 			currentValue: toggle(config.editor.spinnerInBorder),
 			values: [ON, OFF],
 		},
 		{
 			id: "editor.contextBar",
 			label: "Editor: context bar",
-			description: "Context use and the compaction point in the box's bottom border",
+			description: "Also draw the context bar into the box's bottom border",
 			currentValue: toggle(config.editor.contextBar),
 			values: [ON, OFF],
 		},
@@ -67,7 +68,7 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 			id: `footer.${key}`,
 			label: `Footer: ${SEGMENT_LABELS[key]}`,
 			...(key === "model" ? { description: "The model is already shown on the editor box" } : {}),
-			...(key === "context" ? { description: "The context bar is already in the editor box" } : {}),
+
 			currentValue: toggle(config.footer[key]),
 			values: [ON, OFF],
 		})),

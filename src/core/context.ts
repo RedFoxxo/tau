@@ -52,9 +52,10 @@ export type Cell = "full" | "half" | "empty" | "marker";
 
 /**
  * Lays out a bar of `cells` columns with half-cell precision. The marker replaces
- * the cell where `markerPercent` falls (it never disappears behind the fill).
+ * the cell where `markerPercent` falls (it never disappears behind the fill) and
+ * stays at least `endGap` cells before the end, so it never reads as an end cap.
  */
-export function barCells(percent: number, cells: number, markerPercent?: number): Cell[] {
+export function barCells(percent: number, cells: number, markerPercent?: number, endGap = 0): Cell[] {
 	if (cells <= 0) return [];
 	const p = clamp(percent);
 	let halves = Math.round((p / 100) * cells * 2);
@@ -65,7 +66,8 @@ export function barCells(percent: number, cells: number, markerPercent?: number)
 		out.push(filledHalves >= 2 ? "full" : filledHalves === 1 ? "half" : "empty");
 	}
 	if (markerPercent !== undefined && Number.isFinite(markerPercent)) {
-		const index = Math.min(cells - 1, Math.max(0, Math.round((clamp(markerPercent) / 100) * cells) - 1));
+		const last = Math.max(0, cells - 1 - endGap);
+		const index = Math.min(last, Math.max(0, Math.round((clamp(markerPercent) / 100) * cells) - 1));
 		out[index] = "marker";
 	}
 	return out;

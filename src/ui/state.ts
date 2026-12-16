@@ -1,6 +1,7 @@
 // Snapshot of everything the chrome displays. Event handlers update it and bump
 // `version`; components compare versions instead of re-reading pi on every frame.
 
+import type { CacheClock } from "../core/cache.ts";
 import type { Inventory } from "../core/inventory.ts";
 import type { RunSummary } from "../core/telemetry.ts";
 import { UsageLedger } from "../core/ledger.ts";
@@ -21,6 +22,8 @@ export class LiveState {
 	/** Tokens at which context gets compacted, if known. */
 	compactionAt: number | undefined;
 	inventory: Inventory | undefined;
+	/** When the prompt cache was last touched and how long it stays warm. */
+	cacheClock: CacheClock | undefined;
 	/** pi's quietStartup setting allows Tau to replace the loaded-resource listing. */
 	quietStartup = false;
 	thinking: ThinkingLevel = "off";
@@ -28,6 +31,8 @@ export class LiveState {
 	readonly ledger = new UsageLedger();
 	/** performance.now() when the current run started, or null when idle. */
 	runStartedAt: number | null = null;
+	/** performance.now() when compaction started, or null. */
+	compactingSince: number | null = null;
 	lastRun: RunSummary | undefined;
 
 	private listeners = new Set<() => void>();

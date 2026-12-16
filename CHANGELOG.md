@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0]
+
+- Footer rewritten in plain words: a context bar with an amber marker at the
+  compaction point, session numbers and the last reply.
+- Context shows once: the box border bar is now opt-in.
+- Settings save only what differs from the defaults, so new defaults apply.
+- Footer compacted to one main row; tokens, cache hit and last reply are opt-in.
+- Prompt-cache expiry countdown (5 min / 1 h), restored from the session.
+- Compaction marker always visible and never in the last cells of the bar.
+- Model brand icons (Claude, OpenAI, Google, Copilot) and wider icon spacing.
+- Blank line between the main row and extension statuses.
+
 ## [0.2.0]
 
 - nova look: OKLCH palette, gradient editor frame, pill for the working directory.

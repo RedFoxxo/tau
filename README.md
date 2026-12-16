@@ -12,16 +12,19 @@ a command palette (see the roadmap).
   (context files, skills, prompts, extensions) with every name in a grid. It
   replaces pi's `[Context] [Skills] …` listing; set `"quietStartup": "header"`
   in `~/.pi/agent/settings.json` so pi hides its own.
-- **Footer:** working directory, git branch and session on the left. Run timer,
-  model and thinking level, context meter, tokens, cache hit and cost on the
-  right. Segments drop by importance as the terminal narrows.
-  A second row appears only when there is something to show: extension
-  statuses, plus the last run's speed, time to first token, duration and stalls.
-- **Editor:** pi's own editor in a closed rounded box. The top border shows
-  `provider / model · thinking` (or bash mode). The bottom border is a long
-  context bar with a marker where compaction triggers (pi's reserve or
-  pi-observational-memory's threshold, whichever comes first) and
-  `used / total · %`. Editing, cursor, mouse and IME are untouched.
+- **Footer:** one main row: the folder pill and git branch on the left;
+  `████░░░│░░ 42% · 420k of 1M · $1.23 · cache 4:12` on the right, led by
+  `working 0:42` while the agent runs. The amber `│` marks where compaction
+  triggers (pi's reserve or pi-observational-memory's threshold, whichever
+  comes first). `cache 4:12` counts down until the provider's prompt cache
+  expires (5 minutes, or 1 hour with `PI_CACHE_RETENTION=long` or 1-hour
+  writes), turning amber under a minute and pink when expired. Other
+  extensions' statuses (background tasks, subagents) follow after a blank
+  line. Tokens, cache hit % and last-reply details are opt-in in `/tau`.
+- **Editor:** pi's own editor in a closed rounded box labelled
+  `provider / model · thinking` (or bash mode). Editing, cursor, mouse and IME
+  are untouched. The context bar can also be drawn into the bottom border
+  (`/tau` → Editor: context bar).
 - **Looks:** `nova` (default: Tau's own OKLCH palette, cyan-to-violet gradient
   frame, pill for the working directory, smooth context meter), plus `calm`,
   `bold` and `mono`, which use your pi theme's colours. Icons: `nerd` (default,
@@ -61,8 +64,8 @@ naive footer, 500-message session          7.62 µs/render
 ## Install
 
 ```bash
-pi install ~/tau            # local path
-# or add "/home/you/tau" to "packages" in ~/.pi/agent/settings.json
+pi install ~/tau            # adds the local path to "packages" in ~/.pi/agent/settings.json
+pi remove npm:pi-beautiful-tui@0.2.4   # if installed: both replace the same components
 ```
 
 Tau replaces the header, footer and editor. Disable other extensions that do the
