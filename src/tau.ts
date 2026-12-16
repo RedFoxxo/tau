@@ -295,6 +295,11 @@ export default function tau(pi: ExtensionAPI) {
 	const applyConfig = (next: TauConfig, ctx: ExtensionContext) => {
 		const prev = config;
 		config = next;
+		// pi caches rendered Markdown per text; redraw so thinking shows or hides at once.
+		if (prev.showThinking !== next.showThinking) {
+			footerTui?.invalidate();
+			footerTui?.requestRender(true);
+		}
 		try {
 			saveConfig(configPath, next);
 		} catch (error) {
@@ -622,6 +627,8 @@ export default function tau(pi: ExtensionAPI) {
 	pi.registerMarkdownTransformer(
 		(markdown, { messageType, availableWidth, timestamp }) => {
 			if (!config.enabled || !themeOf) return markdown;
+			// Hidden thinking: nothing for pi to draw (pi's own Ctrl+T shows a "Thinking…" label instead).
+			if (messageType === "assistant-thinking") return config.showThinking ? markdown : "";
 			const style = markdownStyle(themeOf());
 			if (messageType === "assistant") return styleMarkdown(markdown, availableWidth, style);
 			let at = timestamp ? Date.parse(timestamp) : userTimes.get(markdown);
@@ -631,7 +638,7 @@ export default function tau(pi: ExtensionAPI) {
 			}
 			return userHeader(markdown, clockTime(at), style, availableWidth);
 		},
-		{ messageTypes: ["user", "assistant"] },
+		{ messageTypes: ["user", "assistant", "assistant-thinking"] },
 	);
 
 	pi.registerToolRenderer(compactToolRenderer((theme) => getKit(theme, config.preset, config.icons), home, () => config.enabled, toolGroups));

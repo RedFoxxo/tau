@@ -36,6 +36,8 @@ export interface TauConfig {
 	header: HeaderMode;
 	/** Agents, todos and tasks in the dock: compact, normal or full (Alt+V cycles). */
 	dockSize: DockSize;
+	/** Show the model's thinking in the chat (pi's Ctrl+T also collapses it). */
+	showThinking: boolean;
 	footer: Record<FooterSegment, boolean>;
 	editor: {
 		/** Show the model and thinking level (or bash mode) in the editor's top border. */
@@ -56,6 +58,7 @@ export function defaultConfig(): TauConfig {
 		icons: "nerd",
 		header: "tau",
 		dockSize: "normal",
+		showThinking: true,
 		footer: {
 			cwd: true,
 			branch: true,
@@ -90,6 +93,7 @@ export function parseConfig(raw: unknown): { config: TauConfig; warnings: string
 	config.icons = pickEnum(raw, "icons", ICON_SETS, config.icons, warnings);
 	config.header = pickEnum(raw, "header", HEADERS, config.header, warnings);
 	config.dockSize = pickEnum(raw, "dockSize", DOCK_SIZES, config.dockSize, warnings);
+	config.showThinking = pickBool(raw, "showThinking", config.showThinking, warnings);
 
 	if (isRecord(raw.footer)) {
 		for (const key of FOOTER_SEGMENTS) {
@@ -126,6 +130,7 @@ export function applySetting(config: TauConfig, id: string, value: string): TauC
 	else if (id === "icons" && (ICON_SETS as readonly string[]).includes(value)) next.icons = value as TauConfig["icons"];
 	else if (id === "header" && (HEADERS as readonly string[]).includes(value)) next.header = value as TauConfig["header"];
 	else if (id === "dockSize" && (DOCK_SIZES as readonly string[]).includes(value)) next.dockSize = value as DockSize;
+	else if (id === "showThinking") next.showThinking = on;
 	else if (id === "editor.modeLabel") next.editor.modeLabel = on;
 	else if (id === "editor.spinnerInBorder") next.editor.spinnerInBorder = on;
 	else if (id === "editor.contextBar") next.editor.contextBar = on;

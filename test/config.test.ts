@@ -90,3 +90,14 @@ test("/tau no longer offers settings that were dismissed", async () => {
 		assert.ok(ids.includes(kept), kept);
 	}
 });
+
+test("thinking is shown by default and can be hidden in /tau", async () => {
+	assert.equal(defaultConfig().showThinking, true);
+	assert.equal(applySetting(defaultConfig(), "showThinking", "off").showThinking, false);
+	assert.deepEqual(diffFromDefaults(applySetting(defaultConfig(), "showThinking", "off")), { showThinking: false });
+	assert.equal(parseConfig({ showThinking: false }).config.showThinking, false);
+	const { settingsItems } = await import("../src/ui/settings.ts");
+	const item = settingsItems(defaultConfig()).find((i) => i.id === "showThinking");
+	assert.ok(item, "offered in /tau");
+	assert.equal(item.currentValue, "on");
+});

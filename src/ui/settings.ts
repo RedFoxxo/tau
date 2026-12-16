@@ -59,6 +59,13 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 			currentValue: config.dockSize,
 			values: ["compact", "normal", "full"],
 		},
+		{
+			id: "showThinking",
+			label: "Chat: thinking",
+			description: "Show the model's thinking in the chat (Ctrl+T collapses it too)",
+			currentValue: toggle(config.showThinking),
+			values: [ON, OFF],
+		},
 		{ id: "editor.modeLabel", label: "Editor: model and thinking", currentValue: toggle(config.editor.modeLabel), values: [ON, OFF] },
 		{
 			id: "editor.doubleEscape",
