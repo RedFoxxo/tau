@@ -52,7 +52,6 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 			values: [...ICON_SETS],
 		},
 		{ id: "header", label: "Header", description: "pi restores the built-in header", currentValue: config.header, values: [...HEADERS] },
-		{ id: "editor.modeLabel", label: "Editor: model and thinking", currentValue: toggle(config.editor.modeLabel), values: [ON, OFF] },
 		{
 			id: "dockSize",
 			label: "Dock: size",
@@ -60,6 +59,7 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 			currentValue: config.dockSize,
 			values: ["compact", "normal", "full"],
 		},
+		{ id: "editor.modeLabel", label: "Editor: model and thinking", currentValue: toggle(config.editor.modeLabel), values: [ON, OFF] },
 		{
 			id: "editor.doubleEscape",
 			label: "Editor: Esc twice to stop",
