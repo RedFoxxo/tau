@@ -80,3 +80,14 @@ test("a short first line carries 'you · time' at its right edge; otherwise the 
 	assert.match(plain(userHeader("hi!\nmore", "13:31", style, 40)), /you · 13:31\nmore$/, "only the first line changes");
 	assert.match(plain(userHeader("---\nx", "13:31", style, 40)), /13:31\n\n---/, "a rule line can't turn the header into a heading");
 });
+
+test("a code block always has an empty line above and below, even when the text runs straight into it", () => {
+	const lines = plain(styleMarkdown("Committed, not pushed:\n```\n130a9dd fix\n```\nThe first commit", 40, style)).split("\n");
+	const label = lines.findIndex((l) => /^ code\s*$/.test(l));
+	assert.equal(lines[label - 1], "", "empty line above");
+	assert.equal(lines[label - 2], "Committed, not pushed:");
+	assert.equal(lines[label + 2], "", "empty line below");
+	assert.equal(lines[label + 3], "The first commit");
+	const spaced = plain(styleMarkdown("Text\n\n```\nx\n```\n\nAfter", 40, style)).split("\n");
+	assert.ok(!spaced.some((l, i) => l === "" && spaced[i + 1] === ""), "no doubled empty lines when they are already there");
+});

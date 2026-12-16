@@ -52,7 +52,10 @@ export function styleMarkdown(markdown: string, width: number, style: MarkdownSt
 				out.push(...lines.slice(i)); // still streaming: leave it to pi
 				break;
 			}
+			// Its own block: an empty line above and below, or Markdown would join it to the text around it.
+			if (out.length > 0 && out[out.length - 1]!.trim() !== "") out.push("");
 			out.push(...codeBlock(lines.slice(i + 1, close).join("\n"), fence[2] || undefined, width, style));
+			if (close + 1 < lines.length && lines[close + 1]!.trim() !== "") out.push("");
 			i = close;
 			continue;
 		}
