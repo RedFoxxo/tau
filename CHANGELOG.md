@@ -20,6 +20,9 @@
   in the line (octant U+1CD33, drawn by kitty), shared with the todo progress.
 - Cache shows a flame with the time left, then a snowflake when it went cold;
   both grey like the other numbers, amber in the last minute (Octicons flame).
+- Running subagents in the dock ("agents": role, goal, time, tokens), read from
+  pi-subagents' event-bus RPC and refreshed on its change events; its own
+  async widget and FleetView can be switched off.
 - Claude subscription limits next to the cost: "5h 34% · 7d 61%", amber from
   80 %, red from 95 %, with the time to reset once nearly full. Read from each
   answer's anthropic-ratelimit-unified-* headers and from the usage endpoint

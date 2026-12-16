@@ -19,6 +19,7 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { TauConfig } from "../core/config.ts";
 import { formatClock, formatDuration } from "../core/format.ts";
 import { isService, servicePort, type BgTask } from "../integrations/bgtasks.ts";
+import type { RunningAgent } from "../integrations/subagents.ts";
 import { todoView, type Todo, type TodoView } from "../integrations/todos.ts";
 import { slimBar } from "./bar.ts";
 import { getKit, type Kit } from "./design.ts";
@@ -33,6 +34,8 @@ export interface DockDeps {
 	readonly todos: () => readonly Todo[] | undefined;
 	/** When the list became all done (Date.now()), 0 if it was already done when restored. Without it the dock times from when it first sees the list done. */
 	readonly todosDoneAt?: () => number | undefined;
+	/** Running subagents from pi-subagents, or undefined when it is not connected. */
+	readonly agents?: () => readonly RunningAgent[] | undefined;
 	/** Wall clock (Date.now). */
 	readonly now: () => number;
 }
@@ -76,7 +79,10 @@ export class TauDock {
 		const todoKey = todos ? todos.map((t) => `${t.id}${t.status}${t.subject}`).join("\u0002") : "";
 		const view = todos ? todoView(todos) : undefined;
 		const todosShown = view !== undefined && this.todosStillShown(view, todoKey, now);
-		const key = `${width}|${config.preset}|${config.icons}|${items.join("\u0001")}|${taskKey}|${todoKey}|${todosShown}`;
+		const agents = this.deps.agents?.() ?? [];
+		// Running agents tick once a second like tasks.
+		const agentKey = agents.map((a) => `${a.key}:${a.goal ?? ""}:${a.tokens ?? ""}:${a.startedAt !== undefined ? Math.floor((now - a.startedAt) / 1_000) : ""}`).join(",");
+		const key = `${width}|${config.preset}|${config.icons}|${items.join("\u0001")}|${taskKey}|${todoKey}|${todosShown}|${agentKey}`;
 		if (key === this.cacheKey) return this.cached;
 		this.cacheKey = key;
 
@@ -84,6 +90,7 @@ export class TauDock {
 		const label = (name: string) => kit.paint.dim(name.padEnd(LABEL_WIDTH));
 		const blocks: string[][] = [];
 		if (view && todosShown) blocks.push(todoLines(kit, view, width, label));
+		if (agents.length > 0) blocks.push(agentLines(kit, agents, now, width, label));
 		const lines: string[] = [];
 		if (shown.length > 0) {
 			const row = shown.map((t) => taskItem(kit, t, now)).join(ITEM_GAP);
@@ -91,8 +98,8 @@ export class TauDock {
 		}
 		for (const text of items) lines.push(fit(`${INDENT}${" ".repeat(LABEL_WIDTH)}${text}`, width));
 		if (lines.length > 0) blocks.push(lines);
-		// A blank line around the dock and between its blocks, so nothing is cramped.
-		this.cached = blocks.length > 0 ? ["", ...blocks.flatMap((b, i) => (i > 0 ? ["", ...b] : b)), ""] : [];
+		// A blank line between blocks and below the dock; none above it, pi already leaves one.
+		this.cached = blocks.length > 0 ? [...blocks.flatMap((b, i) => (i > 0 ? ["", ...b] : b)), ""] : [];
 		return this.cached;
 	}
 
@@ -114,6 +121,37 @@ export class TauDock {
 }
 
 const LABEL_WIDTH = 9;
+const MAX_AGENTS = 4;
+
+/**
+ *   agents   ◆ scout · Research pi rendering hooks · 1:23 · 12k
+ *            ◆ researcher · Research subscription limits · 0:41 · 8k
+ *            +2 more
+ */
+function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, width: number, label: (name: string) => string): string[] {
+	const { paint, icons, gap } = kit;
+	const pad = INDENT + " ".repeat(LABEL_WIDTH);
+	const lines = agents.slice(0, MAX_AGENTS).map((a, i) => {
+		const who = a.role ?? a.agent;
+		const facts = [
+			a.startedAt !== undefined ? formatClock(Math.max(0, now - a.startedAt)) : "",
+			a.tokens !== undefined ? compactTokens(a.tokens) : "",
+		].filter(Boolean);
+		const tail = facts.length > 0 ? paint.dim(` · ${facts.join(" · ")}`) : "";
+		const head = `${i === 0 ? `${INDENT}${label("agents")}` : pad}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.text(who)}`;
+		if (!a.goal) return fit(`${head}${tail}`, width);
+		// The goal gives way first, so the time and tokens stay visible.
+		const room = width - visibleWidth(head) - visibleWidth(tail) - 3;
+		const goal = room >= 8 ? (visibleWidth(a.goal) > room ? truncateToWidth(a.goal, room, "…") : a.goal) : "";
+		return fit(`${head}${goal ? `${paint.dim(" · ")}${paint.muted(goal)}` : ""}${tail}`, width);
+	});
+	if (agents.length > MAX_AGENTS) lines.push(`${pad}${paint.dim(`+${agents.length - MAX_AGENTS} more`)}`);
+	return lines;
+}
+
+function compactTokens(n: number): string {
+	return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1_000 ? `${Math.round(n / 1_000)}k` : String(n);
+}
 const TODO_BAR = 20;
 
 /**

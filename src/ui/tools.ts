@@ -120,16 +120,38 @@ export class ToolGroups {
 	private readonly rows = new Map<string, RowView>();
 	/** The group being built; it continues into the next assistant message until something visible comes between. */
 	private run: string[] = [];
+	/** Parts already read per streaming message, so repeated updates read only what is new. */
+	private readonly progress = new Map<string, number>();
 
-	/** Learns the groups from an assistant message's content, in the order pi draws it. */
-	addMessage(content: ReadonlyArray<{ type?: string; id?: string; text?: string; thinking?: string }> | undefined): void {
-		for (const part of content ?? []) {
+	/**
+	 * Learns the groups from an assistant message's content, in the order pi
+	 * draws it. Called on every streaming update (with the message's `key`) so
+	 * rows join their group from the first frame: tool calls count at once,
+	 * while a text or thinking part still being written waits until it is
+	 * followed by another part or the message is `final`.
+	 */
+	addMessage(
+		content: ReadonlyArray<{ type?: string; id?: string; text?: string; thinking?: string }> | undefined,
+		options: { readonly key?: string; readonly final?: boolean } = {},
+	): void {
+		const parts = content ?? [];
+		const final = options.final ?? options.key === undefined;
+		let i = options.key !== undefined ? (this.progress.get(options.key) ?? 0) : 0;
+		for (; i < parts.length; i++) {
+			const part = parts[i];
 			if (part?.type === "toolCall" && typeof part.id === "string") {
-				this.run.push(part.id);
-				this.groupOf.set(part.id, this.run);
-			} else if (isVisible(part)) {
-				this.breakRun();
+				if (!this.groupOf.has(part.id)) {
+					this.run.push(part.id);
+					this.groupOf.set(part.id, this.run);
+				}
+				continue;
 			}
+			if (i === parts.length - 1 && !final) break; // still being written
+			if (isVisible(part)) this.breakRun();
+		}
+		if (options.key !== undefined) {
+			if (final) this.progress.delete(options.key);
+			else this.progress.set(options.key, i);
 		}
 	}
 
@@ -145,6 +167,7 @@ export class ToolGroups {
 	clear(): void {
 		this.groupOf.clear();
 		this.rows.clear();
+		this.progress.clear();
 		this.run = [];
 	}
 

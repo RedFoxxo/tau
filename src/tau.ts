@@ -20,6 +20,7 @@ import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
 import { fromAnthropicHeaders, fromAnthropicUsage, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, type Limits } from "./integrations/limits.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent } from "./integrations/memory.ts";
+import { SubagentsClient } from "./integrations/subagents.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
 import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
 import { TauEditor } from "./ui/editor.ts";
@@ -62,6 +63,8 @@ export default function tau(pi: ExtensionAPI) {
 	let unsubscribeFooter: (() => void) | undefined;
 	/** pi-background-tasks, through its host interface; undefined until a session starts. */
 	let bgTasks: BgTasksClient | undefined;
+	/** pi-subagents, through its event-bus RPC; undefined until a session starts. */
+	let subagents: SubagentsClient | undefined;
 	/** pi's footer data (git branch, other extensions' statuses), captured for the dock. */
 	let footerDataRef: { getExtensionStatuses(): ReadonlyMap<string, string> } | undefined;
 
@@ -226,6 +229,7 @@ export default function tau(pi: ExtensionAPI) {
 					tasks: () => (bgTasks?.connected ? bgTasks.tasks : undefined),
 					todos: () => state.todos,
 					todosDoneAt: () => state.todosDoneAt,
+					agents: () => subagents?.agents,
 					now: () => Date.now(),
 				}),
 			{ placement: "aboveEditor" },
@@ -291,7 +295,7 @@ export default function tau(pi: ExtensionAPI) {
 	const busy = () => state.runStartedAt !== null || state.compactingSince !== null;
 	const tickInterval = (): number | undefined => {
 		if (busy()) return config.footer.timer && themeOf ? getKit(themeOf(), config.preset, config.icons).spinner.intervalMs : TICK_MS;
-		if (state.recap.jobs > 0) return TICK_MS; // running jobs show their elapsed time
+		if (state.recap.jobs > 0 || state.recap.agents > 0) return TICK_MS; // running jobs and agents show their elapsed time
 		if (config.footer.cacheTimer && cacheState(state.cacheClock, Date.now())?.kind === "warm") return TICK_MS;
 		return undefined;
 	};
@@ -351,6 +355,14 @@ export default function tau(pi: ExtensionAPI) {
 			install(ctx);
 			if (isTui(ctx)) warnAboutConflicts(ctx);
 		}
+		if (isTui(ctx) && !subagents) {
+			subagents = new SubagentsClient(pi.events, () => {
+				state.recap = { ...state.recap, agents: subagents?.totalActive ?? 0 };
+				state.bump();
+				syncTicker();
+			});
+			subagents.start();
+		}
 		if (isTui(ctx) && !bgTasks) {
 			bgTasks = new BgTasksClient(pi.events, () => {
 				const running = (bgTasks?.tasks ?? []).filter((t) => t.status === "running");
@@ -369,6 +381,8 @@ export default function tau(pi: ExtensionAPI) {
 		stopTicker();
 		bgTasks?.dispose();
 		bgTasks = undefined;
+		subagents?.dispose();
+		subagents = undefined;
 		unsubscribeFooter?.();
 		unsubscribeFooter = undefined;
 		installed = false;
@@ -397,6 +411,11 @@ export default function tau(pi: ExtensionAPI) {
 		if ((e.type === "text_delta" || e.type === "thinking_delta" || e.type === "toolcall_delta") && e.delta.length > 0) {
 			tracker.delta(performance.now());
 		}
+		// Tool rows join their group while the message streams, not only when it ends.
+		if (e.type === "toolcall_start" || e.type === "toolcall_end" || e.type === "text_start" || e.type === "thinking_start") {
+			const m = event.message as { role?: string; timestamp?: number; content?: Array<{ type?: string; id?: string }> };
+			if (m.role === "assistant") toolGroups.addMessage(m.content, { key: String(m.timestamp ?? "live") });
+		}
 	});
 
 	pi.on("message_end", (event, ctx) => {
@@ -405,7 +424,8 @@ export default function tau(pi: ExtensionAPI) {
 			if (message.role !== "toolResult") toolGroups.breakRun(); // the user's message or a notice sits between
 			return;
 		}
-		toolGroups.addMessage((event.message as { content?: Array<{ type?: string; id?: string }> }).content);
+		const finished = event.message as { timestamp?: number; content?: Array<{ type?: string; id?: string }> };
+		toolGroups.addMessage(finished.content, { key: String(finished.timestamp ?? "live"), final: true });
 		tracker.messageEnd(performance.now(), message.usage?.output ?? 0);
 		state.ledger.add(message.usage);
 		state.cacheClock = nextCacheClock(state.cacheClock, message.usage, Date.now(), longRetention());

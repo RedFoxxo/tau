@@ -17,9 +17,9 @@ test("an empty dock takes no space, so the box sits right under the chat", () =>
 	assert.deepEqual(dock(new Map([["x", "  \n "]])).render(80), []);
 });
 
-test("one item per line, with a blank line above and below", () => {
+test("one item per line, a blank line below; none above (pi already leaves one)", () => {
 	const lines = dock(new Map([["bg", "⏵ bg 3 stopped"], ["sub", "subagent\nrunning"]])).render(80);
-	assert.deepEqual(lines, ["", `${" ".repeat(11)}⏵ bg 3 stopped`, `${" ".repeat(11)}subagent running`, ""]);
+	assert.deepEqual(lines, [`${" ".repeat(11)}⏵ bg 3 stopped`, `${" ".repeat(11)}subagent running`, ""]);
 });
 
 test("long items are cut to the width", () => {
@@ -48,8 +48,8 @@ test("running line: jobs with elapsed time, services with their port, then recen
 		task({ id: "c", name: "lint", status: "failed", exitCode: 1, startTime: 990_000, endTime: 993_000 }),
 	];
 	const lines = dock(new Map(), defaultConfig(), tasks).render(160).map(plain);
-	assert.equal(lines.length, 3);
-	assert.match(lines[1]!, /^ {2}running {2}\S+ npm test 0:41 {5}\S+ RDA server :5099 {5}\S+ {1,2}lint exit 1 · 3s {5}\S+ build 12s$/u);
+	assert.equal(lines.length, 2);
+	assert.match(lines[0]!, /^ {2}running {2}\S+ npm test 0:41 {5}\S+ RDA server :5099 {5}\S+ {1,2}lint exit 1 · 3s {5}\S+ build 12s$/u);
 });
 
 test("stopped on purpose: gone right away, jobs and services alike", () => {
@@ -94,10 +94,10 @@ test("todos: a progress line, what is in progress, the next ones, the rest count
 		{ id: 6, subject: "Shimmer", status: "pending" },
 	];
 	const lines = dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain);
-	assert.match(lines[1]!, /^ {2}todos {4}[𜴳🯦]+ 1\/6$/u);
-	assert.match(lines[2]!, /^ {11}● Agents in the dock$/);
-	assert.match(lines[3]!, /^ {11}○ Todos in the dock$/);
-	assert.match(lines[6]!, /^ {11}\+1 more$/);
+	assert.match(lines[0]!, /^ {2}todos {4}[𜴳🯦]+ 1\/6$/u);
+	assert.match(lines[1]!, /^ {11}● Agents in the dock$/);
+	assert.match(lines[2]!, /^ {11}○ Todos in the dock$/);
+	assert.match(lines[5]!, /^ {11}\+1 more$/);
 	assert.equal(lines.at(-1), "");
 });
 
@@ -110,8 +110,8 @@ test("todos and tasks are separate blocks with a blank line between them", () =>
 
 test("a finished list collapses to one line", () => {
 	const lines = dock(new Map(), defaultConfig(), undefined, 1_000_000, [{ id: 1, subject: "x", status: "completed" }]).render(100).map(plain);
-	assert.equal(lines.length, 3);
-	assert.match(lines[1]!, /1\/1 \S all done$/);
+	assert.equal(lines.length, 2);
+	assert.match(lines[0]!, /1\/1 \S all done$/);
 });
 
 test("a finished list stays for a minute, then leaves the dock", () => {
@@ -143,4 +143,18 @@ test("the minute counts from when the list was finished, not from when the dock 
 test("an unfinished list never times out", () => {
 	const todos: Todo[] = [{ id: 1, subject: "x", status: "pending" }];
 	assert.match(dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain).join("\n"), /0\/1/);
+});
+
+test("agents: one line per running subagent with its goal, time and tokens", () => {
+	const agents = [
+		{ key: "1", agent: "scout", role: "scout", goal: "Research pi rendering hooks", startedAt: 1_000_000 - 83_000, tokens: 12_400 },
+		{ key: "2", agent: "researcher", goal: "x".repeat(300) },
+	];
+	const d = new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => agents, now: () => 1_000_000 });
+	const lines = d.render(90).map(plain);
+	const at = lines.findIndex((l) => /agents/.test(l));
+	assert.match(lines[at]!, /^ {2}agents {3}\S+ {1,2}scout · Research pi rendering hooks · 1:23 · 12k$/u);
+	assert.match(lines[at + 1]!, /^ {11}\S+ {1,2}researcher · x+…$/u);
+	for (const l of lines) assert.ok(visibleWidth(l) <= 90);
+	assert.deepEqual(new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => [], now: () => 1 }).render(90), [], "none running: no section");
 });

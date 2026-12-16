@@ -82,3 +82,14 @@ test("only side-by-side tool calls form a group", () => {
 	assert.deepEqual(groups.linesFor("a", 80), ["row a"]);
 	assert.deepEqual(groups.linesFor("b", 80), ["row b"]);
 });
+
+test("while a message streams, tool calls join their group at once; unfinished text waits", () => {
+	const groups = new ToolGroups();
+	groups.addMessage([{ type: "toolCall", id: "a" }], { key: "m1" });
+	groups.addMessage([{ type: "toolCall", id: "a" }, { type: "toolCall", id: "b" }], { key: "m1" }); // b streams in
+	groups.addMessage([{ type: "toolCall", id: "a" }, { type: "toolCall", id: "b" }], { key: "m1", final: true });
+	groups.addMessage([{ type: "text", text: "" }], { key: "m2" }); // text just started: nothing drawn yet
+	groups.addMessage([{ type: "text", text: "" }, { type: "toolCall", id: "c" }], { key: "m2" }); // it stayed empty
+	for (const id of ["a", "b", "c"]) groups.register(id, { line: () => `row ${id}`, expanded: () => false });
+	assert.deepEqual(groups.linesFor("a", 80), ["row a", "row b", "row c"], "repeated updates don't duplicate or split");
+});
