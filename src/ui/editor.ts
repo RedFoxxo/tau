@@ -36,7 +36,13 @@ export interface EditorDeps {
 	/** Token count at which context gets compacted, if known. */
 	readonly compactionAt: () => number | undefined;
 	readonly isWorking: () => boolean;
+	/** Arms (until the given wall-clock time) or disarms the double-Esc stop. */
+	readonly armEscape: (until: number) => void;
+	readonly escapeArmedUntil: () => number;
 }
+
+/** How long after the first Esc a second one stops the run. */
+export const ESC_WINDOW_MS = 1_500;
 
 interface Piece {
 	readonly text: string;
@@ -56,9 +62,35 @@ export class TauEditor extends CustomEditor {
 	/** Rail painters for the current render. */
 	private rails: { left: string; right: string } | undefined;
 
+	private readonly keys: KeybindingsManager;
+
 	constructor(tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager, deps: EditorDeps) {
 		super(tui, theme, keybindings, { paddingX: BOX_PADDING, embedWorkingStatus: deps.config().editor.spinnerInBorder });
 		this.deps = deps;
+		this.keys = keybindings;
+	}
+
+	/**
+	 * Double Esc to stop: while the agent works, the first Esc only arms (the
+	 * footer says "esc again to stop"); a second one within ESC_WINDOW_MS goes
+	 * through to pi and stops the run. Esc still closes autocomplete at once.
+	 */
+	override handleInput(data: string): void {
+		if (
+			this.deps.config().editor.doubleEscape &&
+			this.deps.isWorking() &&
+			!this.isShowingAutocomplete() &&
+			this.keys.matches(data, "app.interrupt")
+		) {
+			const now = Date.now();
+			if (now > this.deps.escapeArmedUntil()) {
+				this.deps.armEscape(now + ESC_WINDOW_MS);
+				this.tui.requestRender();
+				return;
+			}
+			this.deps.armEscape(0);
+		}
+		super.handleInput(data);
 	}
 
 	/** The rails live in the padding, so the padding is fixed. */
@@ -134,13 +166,14 @@ export class TauEditor extends CustomEditor {
 		const level = this.deps.thinking();
 		let mode: Piece | undefined;
 		if (this.isBash()) {
-			mode = { text: `${icons.bash}${kit.iconGap}bash`, paint: (t) => bold(fx ? fx.fg(fx.token("bashMode"), t) : this.borderColor(t)) };
+			mode = { text: `${icons.bash}${kit.gap(icons.bash)}bash`, paint: (t) => bold(fx ? fx.fg(fx.token("bashMode"), t) : this.borderColor(t)) };
 		} else if (level !== "off") {
-			mode = { text: `${icons.thinking}${kit.iconGap}${level}`, paint: (t) => bold(fx ? paint.thinking(level)(t) : this.borderColor(t)) };
+			mode = { text: `${icons.thinking}${kit.gap(icons.thinking)}${level}`, paint: (t) => bold(fx ? paint.thinking(level)(t) : this.borderColor(t)) };
 		}
 
 		if (!model) return mode ? [[mode]] : [];
-		const head: Piece = { text: `${kit.modelIcon(model.provider, model.id)}${kit.iconGap}`, paint: paint.accent };
+		const brand = kit.modelIcon(model.provider, model.id);
+		const head: Piece = { text: `${brand}${kit.gap(brand)}`, paint: paint.accent };
 		const provider: Piece[] = model.provider
 			? [
 					{ text: model.provider, paint: paint.muted },

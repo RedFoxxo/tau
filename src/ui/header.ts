@@ -89,7 +89,7 @@ export class TauHeader {
 
 		const rowsAt = (items: readonly string[], cardWidth: number) => gridRows(items, Math.max(1, cardWidth - PANEL_CHROME), GRID_GAP);
 		const card = ([icon, name, items]: [string, string, readonly string[]], cardWidth: number) => {
-			const title = `${paint.dim(icon)}${kit.iconGap}${paint.muted(name)} ${paint.dim(String(items.length))}`;
+			const title = `${paint.dim(icon)}${kit.gap(icon)}${paint.muted(name)} ${paint.dim(String(items.length))}`;
 			const { rows, widths } = rowsAt(items, cardWidth);
 			const content = rows.map((row) =>
 				row.map((item, c) => paint.dim(item) + (c < row.length - 1 ? " ".repeat(widths[c]! - [...item].length + GRID_GAP) : "")).join(""),

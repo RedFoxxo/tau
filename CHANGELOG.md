@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+- Dock above the editor box for background tasks and extension statuses; the
+  footer is fixed at two rows so the box never moves.
+- Background tasks through pi-background-tasks' host interface, with a recap
+  in the footer.
+- The cache countdown follows pi's idle cache warming.
+- Todos from rpiv-todo in the dock: a progress line, what is in progress, the
+  next ones (rpiv-todo's own overlay is switched off with maxWidgetLines 0).
+- Modern working line: a breathing dot and light sweeping across "Working".
+- Slim gradient context bar, matching the editor box.
+- Cache shows a flame with the time left, then a snowflake when it went cold.
+- Esc twice to stop while the agent works (setting: Editor: Esc twice to stop).
+
 ## [0.3.0]
 
 - Footer rewritten in plain words: a context bar with an amber marker at the

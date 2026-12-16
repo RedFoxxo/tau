@@ -39,6 +39,8 @@ export interface TauConfig {
 		spinnerInBorder: boolean;
 		/** Draw the context bar, with the compaction marker, into the editor's bottom border. */
 		contextBar: boolean;
+		/** While the agent works, Esc must be pressed twice to stop it. */
+		doubleEscape: boolean;
 	};
 }
 
@@ -63,7 +65,7 @@ export function defaultConfig(): TauConfig {
 			cache: false,
 			lastRun: false,
 		},
-		editor: { modeLabel: true, spinnerInBorder: false, contextBar: false },
+		editor: { modeLabel: true, spinnerInBorder: false, contextBar: false, doubleEscape: true },
 	};
 }
 
@@ -100,6 +102,7 @@ export function parseConfig(raw: unknown): { config: TauConfig; warnings: string
 			"editor.",
 		);
 		config.editor.contextBar = pickBool(raw.editor, "contextBar", config.editor.contextBar, warnings, "editor.");
+		config.editor.doubleEscape = pickBool(raw.editor, "doubleEscape", config.editor.doubleEscape, warnings, "editor.");
 	} else if (raw.editor !== undefined) {
 		warnings.push("editor must be an object");
 	}
@@ -118,6 +121,7 @@ export function applySetting(config: TauConfig, id: string, value: string): TauC
 	else if (id === "editor.modeLabel") next.editor.modeLabel = on;
 	else if (id === "editor.spinnerInBorder") next.editor.spinnerInBorder = on;
 	else if (id === "editor.contextBar") next.editor.contextBar = on;
+	else if (id === "editor.doubleEscape") next.editor.doubleEscape = on;
 	else if (id.startsWith("footer.")) {
 		const key = id.slice("footer.".length) as FooterSegment;
 		if ((FOOTER_SEGMENTS as readonly string[]).includes(key)) next.footer[key] = on;

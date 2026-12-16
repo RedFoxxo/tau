@@ -19,12 +19,15 @@ interface Opts {
 	contextBar?: boolean;
 }
 
+let armed = 0;
+
 function editor(preset: Preset = "calm", opts: Opts = {}) {
 	const config = { ...defaultConfig(), preset, icons: "unicode" as const };
 	config.editor = { ...config.editor, contextBar: opts.contextBar ?? true };
 	const tui = { terminal: { rows: opts.rows ?? 40, columns: 80 }, requestRender() {} };
 	const editorTheme = { borderColor: (s: string) => s, selectList: {} };
-	return new TauEditor(tui as never, editorTheme as never, { matches: () => false } as never, {
+	const keys = { matches: (data: string, action: string) => data === "\x1b" && action === "app.interrupt" };
+	return new TauEditor(tui as never, editorTheme as never, keys as never, {
 		config: () => config,
 		kit: () => getKit(fakeTheme(), preset, "unicode"),
 		thinking: () => "high",
@@ -32,6 +35,10 @@ function editor(preset: Preset = "calm", opts: Opts = {}) {
 		context: () => opts.context,
 		compactionAt: () => opts.compactionAt,
 		isWorking: () => opts.working ?? false,
+		armEscape: (until: number) => {
+			armed = until;
+		},
+		escapeArmedUntil: () => armed,
 	});
 }
 
@@ -129,4 +136,17 @@ test("the label stays while working: no spinner in the border by default", () =>
 	const ed = editor("calm", { model: MODEL, working: true });
 	ed.setText("hi");
 	assert.match(strip(ed.render(80)[0]!), /anthropic-team \/ claude-opus-5-5/);
+});
+
+test("while working the first Esc only arms; the second goes through to pi", () => {
+	armed = 0;
+	const ed = editor("calm", { working: true });
+	let interrupted = 0;
+	ed.onEscape = () => interrupted++;
+	const esc = "\x1b";
+	ed.handleInput(esc);
+	assert.equal(interrupted, 0, "first press arms");
+	assert.ok(armed > Date.now());
+	ed.handleInput(esc);
+	assert.equal(interrupted, 1, "second press stops");
 });

@@ -17,6 +17,9 @@ import type { Measure } from "./core/layout.ts";
 import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
+import { BgTasksClient } from "./integrations/bgtasks.ts";
+import { replayTodos, TODO_TOOL, todosFromDetails } from "./integrations/todos.ts";
+import { TauDock } from "./ui/dock.ts";
 import { TauEditor } from "./ui/editor.ts";
 import { TauFooter } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
@@ -51,6 +54,10 @@ export default function tau(pi: ExtensionAPI) {
 	let ticker: ReturnType<typeof setInterval> | undefined;
 	let footerTui: TUI | undefined;
 	let unsubscribeFooter: (() => void) | undefined;
+	/** pi-background-tasks, through its host interface; undefined until a session starts. */
+	let bgTasks: BgTasksClient | undefined;
+	/** pi's footer data (git branch, other extensions' statuses), captured for the dock. */
+	let footerDataRef: { getExtensionStatuses(): ReadonlyMap<string, string> } | undefined;
 
 	const getConfig = () => config;
 	let themeOf: (() => Theme) | undefined;
@@ -112,12 +119,18 @@ export default function tau(pi: ExtensionAPI) {
 		state.cacheClock = clock;
 	};
 
+	/** rpiv-todo's list as saved on the branch (session start, switch, tree navigation). */
+	const snapshotTodos = (ctx: ExtensionContext) => {
+		state.todos = replayTodos(ctx.sessionManager.getBranch());
+	};
+
 	const snapshotAll = (ctx: ExtensionContext) => {
 		state.cwd = ctx.cwd;
 		state.sessionName = pi.getSessionName();
 		snapshotModel(ctx);
 		snapshotContext(ctx);
 		snapshotInventory(ctx);
+		snapshotTodos(ctx);
 		rebuildLedger(ctx);
 		state.bump();
 	};
@@ -144,6 +157,7 @@ export default function tau(pi: ExtensionAPI) {
 		applyHeader(ctx);
 		ctx.ui.setFooter((tui, theme, footerData) => {
 			footerTui = tui;
+			footerDataRef = footerData;
 			unsubscribeFooter?.();
 			const unsubState = state.subscribe(() => tui.requestRender());
 			const unsubBranch = footerData.onBranchChange(() => tui.requestRender());
@@ -174,6 +188,18 @@ export default function tau(pi: ExtensionAPI) {
 				},
 			};
 		});
+		ctx.ui.setWidget(
+			"tau-dock",
+			(_tui, theme) =>
+				new TauDock(theme, {
+					config: getConfig,
+					statuses: () => footerDataRef?.getExtensionStatuses(),
+					tasks: () => (bgTasks?.connected ? bgTasks.tasks : undefined),
+					todos: () => state.todos,
+					now: () => Date.now(),
+				}),
+			{ placement: "aboveEditor" },
+		);
 		ctx.ui.setEditorComponent(
 			(tui, editorTheme, keybindings) =>
 				new TauEditor(tui, editorTheme, keybindings, {
@@ -184,6 +210,11 @@ export default function tau(pi: ExtensionAPI) {
 					context: () => state.context,
 					compactionAt: () => state.compactionAt,
 					isWorking: () => state.runStartedAt !== null,
+					armEscape: (until) => {
+						state.escArmedUntil = until;
+						state.bump();
+					},
+					escapeArmedUntil: () => state.escArmedUntil,
 				}),
 		);
 		applyWorkingIndicator(ctx);
@@ -194,6 +225,8 @@ export default function tau(pi: ExtensionAPI) {
 		installed = false;
 		ctx.ui.setHeader(undefined);
 		ctx.ui.setFooter(undefined);
+		ctx.ui.setWidget("tau-dock", undefined);
+		footerDataRef = undefined;
 		ctx.ui.setEditorComponent(undefined);
 		ctx.ui.setWorkingIndicator();
 		ctx.ui.setWorkingVisible(true);
@@ -228,6 +261,7 @@ export default function tau(pi: ExtensionAPI) {
 	const busy = () => state.runStartedAt !== null || state.compactingSince !== null;
 	const tickInterval = (): number | undefined => {
 		if (busy()) return config.footer.timer && themeOf ? getKit(themeOf(), config.preset, config.icons).spinner.intervalMs : TICK_MS;
+		if (state.recap.tasks > 0) return TICK_MS; // running tasks show their elapsed time
 		if (config.footer.cacheTimer && cacheState(state.cacheClock, Date.now())?.kind === "warm") return TICK_MS;
 		return undefined;
 	};
@@ -276,11 +310,21 @@ export default function tau(pi: ExtensionAPI) {
 			install(ctx);
 			if (isTui(ctx)) warnAboutConflicts(ctx);
 		}
+		if (isTui(ctx) && !bgTasks) {
+			bgTasks = new BgTasksClient(pi.events, () => {
+				state.recap = { ...state.recap, tasks: bgTasks?.counts?.running ?? 0 };
+				state.bump();
+				syncTicker();
+			});
+			bgTasks.start();
+		}
 		syncTicker();
 	});
 
 	pi.on("session_shutdown", () => {
 		stopTicker();
+		bgTasks?.dispose();
+		bgTasks = undefined;
 		unsubscribeFooter?.();
 		unsubscribeFooter = undefined;
 		installed = false;
@@ -312,7 +356,26 @@ export default function tau(pi: ExtensionAPI) {
 		state.bump();
 	});
 
+	// Every todo call (also ones made from codemode) returns the whole list.
+	pi.on("tool_execution_end", (event) => {
+		if (event.toolName !== TODO_TOOL || event.isError) return;
+		const todos = todosFromDetails((event.result as { details?: unknown } | undefined)?.details);
+		if (!todos) return;
+		state.todos = todos;
+		state.bump();
+	});
+
+	// pi keeps idle prompt caches warm (cacheWarming, default "idle") by sending
+	// a refresh shortly before they expire. A refresh restarts the cache's clock.
+	pi.on("cache_warming_decision", (event) => {
+		if (event.action !== "warm" || !state.cacheClock) return;
+		state.cacheClock = { ...state.cacheClock, activeAt: Date.now() };
+		state.bump();
+		syncTicker();
+	});
+
 	pi.on("agent_settled", (_event, ctx) => {
+		state.escArmedUntil = 0;
 		state.lastRun = tracker.finish(performance.now()) ?? state.lastRun;
 		state.runStartedAt = null;
 		snapshotContext(ctx);
@@ -357,6 +420,7 @@ export default function tau(pi: ExtensionAPI) {
 
 	pi.on("session_tree", (_event, ctx) => {
 		rebuildLedger(ctx);
+		snapshotTodos(ctx);
 		snapshotContext(ctx);
 		state.bump();
 	});

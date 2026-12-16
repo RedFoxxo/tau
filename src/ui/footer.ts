@@ -1,13 +1,13 @@
-// Footer: two rows with a clear job each, then other extensions' statuses.
+// Footer: always exactly two rows, so the editor box above never moves.
+// Anything that comes and goes (statuses, tasks, agents) lives in the dock
+// above the box instead.
 //
 //    ~/Repos/SBP-RDA ·  develop                                 $0.12 ·  3:17
 //    Ready                         ████░░░░░░░░│░░░░░ 2% · 23k of 1M
 //
-//   ⏵ bg 3 stopped
-//
 // Row 1: where you are · what it costs (cost, prompt-cache time left).
 // Row 2: what Tau is doing (Ready / Working / Compacting) · how full the context is.
-// Tokens, cache hit and last-reply details are opt-in in /tau.
+// Tokens, cache hit and last-reply details are opt-in in /tau (an extra row).
 //
 // Speed: render() returns the previous array (same reference) unless an input
 // changed, so pi skips the footer entirely on most frames.
@@ -15,10 +15,10 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TauConfig } from "../core/config.ts";
 import { CACHE_WARN_MS, cacheState, type CacheState } from "../core/cache.ts";
-import { barCells } from "../core/context.ts";
 import { formatClock, formatCost, formatDuration, formatTokens, shortenPath, type Level } from "../core/format.ts";
 import { layoutResponsive, layoutRow, type Measure, type Segment } from "../core/layout.ts";
 import type { Perf } from "../core/perf.ts";
+import { slimBar } from "./bar.ts";
 import { getKit, type Kit } from "./design.ts";
 import type { ContextSnapshot, LiveState } from "./state.ts";
 
@@ -55,20 +55,20 @@ export class TauFooter {
 		const { state, footerData, perf } = this.deps;
 		const config = this.deps.config();
 		const branch = config.footer.branch ? (footerData.getGitBranch() ?? "") : "";
-		const statuses = config.footer.statuses ? statusSignature(footerData.getExtensionStatuses()) : "";
 		const activity = activityOf(state, this.deps.now());
 		const second = activity.kind === "ready" ? -1 : Math.floor(activity.elapsedMs / 1_000);
 		const cache = config.footer.cacheTimer ? cacheState(state.cacheClock, this.deps.wallNow()) : undefined;
 		const cacheSecond = cache?.kind === "warm" ? Math.ceil(cache.remainingMs / 1_000) : cache ? -1 : -2;
 		const kit = getKit(this.theme, config.preset, config.icons);
-		const frame = activity.kind === "ready" || !config.footer.timer ? -1 : Math.floor(this.deps.now() / kit.spinner.intervalMs) % kit.spinner.frames.length;
-		const key = `${state.version}|${width}|${branch}|${second}|${frame}|${cacheSecond}|${config.preset}|${config.icons}|${statuses}`;
+		const frame = activity.kind === "ready" || !config.footer.timer ? -1 : Math.floor(this.deps.now() / kit.spinner.intervalMs);
+		const armed = activity.kind === "working" && this.deps.wallNow() < state.escArmedUntil;
+		const key = `${state.version}|${width}|${branch}|${second}|${frame}|${armed}|${cacheSecond}|${config.preset}|${config.icons}`;
 		if (key === this.cacheKey) {
 			perf.hit("footer");
 			return this.cached;
 		}
 		this.cacheKey = key;
-		this.cached = perf.time("footer", () => this.build(width, config, branch, activity, frame, cache));
+		this.cached = perf.time("footer", () => this.build(width, config, branch, activity, frame, cache, armed));
 		return this.cached;
 	}
 
@@ -76,7 +76,15 @@ export class TauFooter {
 		this.cacheKey = "";
 	}
 
-	private build(width: number, config: TauConfig, branch: string, activity: Activity, frame: number, cache: CacheState | undefined): string[] {
+	private build(
+		width: number,
+		config: TauConfig,
+		branch: string,
+		activity: Activity,
+		frame: number,
+		cache: CacheState | undefined,
+		armed: boolean,
+	): string[] {
 		const { state, measure } = this.deps;
 		const kit = getKit(this.theme, config.preset, config.icons);
 		const { paint } = kit;
@@ -88,9 +96,9 @@ export class TauFooter {
 		const place: Segment[] = [];
 		if (f.cwd && state.cwd) {
 			const path = shortenPath(state.cwd, this.deps.home, Math.max(MIN_PATH, Math.floor(width / 3)));
-			place.push(seg(`${kit.icons.cwd}${kit.iconGap}${path}`, 2, kit.fx ? paint.text : paint.muted));
+			place.push(seg(`${kit.icons.cwd}${kit.gap(kit.icons.cwd)}${path}`, 2, kit.fx ? paint.text : paint.muted));
 		}
-		if (f.branch && branch) place.push(seg(`${kit.icons.branch}${kit.iconGap}${branch}`, 4, kit.fx ? paint.secondary : paint.accent));
+		if (f.branch && branch) place.push(seg(`${kit.icons.branch}${kit.gap(kit.icons.branch)}${branch}`, 4, kit.fx ? paint.secondary : paint.accent));
 		if (f.session && state.sessionName) place.push(seg(state.sessionName, 7, paint.dim));
 		const spend: Segment[] = [];
 		if (f.model && state.modelId) {
@@ -101,7 +109,8 @@ export class TauFooter {
 
 		// Row 2 · what Tau is doing (left) and how full the context is (right).
 		const doing: Segment[] = [];
-		if (f.timer) doing.push(activitySegment(kit, activity, frame));
+		if (f.timer) doing.push(activitySegment(kit, activity, frame, config.editor.doubleEscape, armed));
+		doing.push(...recapSegments(kit, state.recap));
 		const context: Segment[] = f.context && state.context ? contextSegments(kit, state.context, state.compactionAt, width) : [];
 
 		// Narrow terminals drop details first; essentials move to a row of their own.
@@ -129,19 +138,6 @@ export class TauFooter {
 		}
 		if (usage.length > 0 || run.length > 0) groups.push([layoutRow(usage, run, rowOptions)]);
 
-		// What other extensions report (background tasks, subagents, …).
-		const bottom: Segment[] = [];
-		if (f.statuses) {
-			const statuses = bottom;
-			let priority = 10;
-			for (const [key, text] of this.deps.footerData.getExtensionStatuses()) {
-				if (f.cacheTimer && DUPLICATE_STATUSES.has(key)) continue;
-				const clean = text.replace(/[\r\n]+/g, " ").trim();
-				if (clean) statuses.push(seg(clean, priority++, identity));
-			}
-		}
-		if (bottom.length > 0) groups.push([layoutRow(bottom, [], { ...rowOptions, separator: "   " })]);
-
 		// A blank line between groups so rows don't run together.
 		return groups.flatMap((group, i) => [...(i > 0 ? [""] : []), ...group.map((row) => ` ${row}`)]);
 	}
@@ -155,40 +151,75 @@ function activityOf(state: LiveState, now: number): Activity {
 	return { kind: "ready" };
 }
 
-/**
- *  Ready (green check, calm grey word)
- * ⣸ Working 0:12 · esc to stop (gradient spinner, accent word)
- * ⣸ Compacting 0:03 (amber)
- */
-function activitySegment(kit: Kit, activity: Activity, frame: number): Segment {
-	const { paint, spinner, icons, iconGap } = kit;
-	if (activity.kind === "ready") {
-		const text = `${icons.ready}${iconGap}Ready`;
-		return { text, priority: 0, paint: () => paint.success(icons.ready) + iconGap + paint.muted("Ready") };
-	}
-	const glyph = spinner.plain[frame] ?? spinner.plain[0] ?? "*";
-	const styled = spinner.frames[frame] ?? glyph;
-	const label = activity.kind === "working" ? "Working" : "Compacting";
-	const clock = formatClock(activity.elapsedMs);
-	const hint = activity.kind === "working" ? " · esc to stop" : "";
-	const text = `${glyph} ${label} ${clock}${hint}`;
-	const tone = activity.kind === "working" ? paint.accent : paint.warning;
-	return {
-		text,
-		priority: 0,
-		paint: (t) => (t === text ? `${styled} ${tone(label)} ${paint.muted(clock)}${paint.dim(hint)}` : tone(t)),
-	};
+/**  2 agents ·  1 task: how much background work is running (details in the dock above). */
+function recapSegments(kit: Kit, recap: LiveState["recap"]): Segment[] {
+	const { icons, gap, paint } = kit;
+	const out: Segment[] = [];
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+	if (recap.agents > 0) out.push(seg(`${icons.agent}${gap(icons.agent)}${plural(recap.agents, "agent")}`, 5, paint.muted));
+	if (recap.tasks > 0) out.push(seg(`${icons.running}${gap(icons.running)}${plural(recap.tasks, "task")}`, 5, paint.muted));
+	return out;
 }
 
-/** Statuses Tau already shows itself: timestamp-pi's cache countdown. */
-const DUPLICATE_STATUSES = new Set(["cache-timestamp-pi"]);
+/**
+ *  Ready                                  calm: a green check, a grey word
+ * ● Working 0:12 · esc twice to stop       the dot breathes, light sweeps across "Working"
+ * ● Working 0:12 · esc again to stop       after the first Esc (amber)
+ * ● Compacting 0:03                        the same motion in amber
+ */
+function activitySegment(kit: Kit, activity: Activity, frame: number, doubleEscape: boolean, armed: boolean): Segment {
+	const { paint, spinner, icons, gap, fx } = kit;
+	if (activity.kind === "ready") {
+		const text = `${icons.ready}${gap(icons.ready)}Ready`;
+		return { text, priority: 0, paint: () => paint.success(icons.ready) + gap(icons.ready) + paint.muted("Ready") };
+	}
+	const working = activity.kind === "working";
+	const label = working ? "Working" : "Compacting";
+	const clock = formatClock(activity.elapsedMs);
+	const hint = !working ? "" : armed ? " · esc again to stop" : doubleEscape ? " · esc twice to stop" : " · esc to stop";
+	const hintPaint = armed ? paint.warning : paint.dim;
 
-/** ⧗ 4:12 (mint) · ⧗ 0:42 (amber, under a minute) · ⧗ expired (pink): time left on the prompt cache. */
+	if (fx) {
+		const p = fx.palette;
+		const [base, peak] = working ? [p.cyan, p.glow] : [p.amber, p.glow];
+		const text = `● ${label} ${clock}${hint}`;
+		return {
+			text,
+			priority: 0,
+			paint: (t) =>
+				t === text
+					? `${fx.pulse("●", frame, working ? p.violet : p.pink, base)} ${fx.shimmer(label, frame, base, peak)} ${paint.muted(clock)}${hintPaint(hint)}`
+					: paint.accent(t),
+		};
+	}
+	const index = ((frame % spinner.frames.length) + spinner.frames.length) % spinner.frames.length;
+	const glyph = spinner.plain[index] ?? "*";
+	const styled = spinner.frames[index] ?? glyph;
+	const text = `${glyph} ${label} ${clock}${hint}`;
+	const tone = working ? paint.accent : paint.warning;
+	return { text, priority: 0, paint: (t) => (t === text ? `${styled} ${tone(label)} ${paint.muted(clock)}${hintPaint(hint)}` : tone(t)) };
+}
+
+/**
+ * 󰈸 4:12  the prompt cache is warm (flame; turns pink in its last minute)
+ * 󰜗 cold  it expired: the next request pays full price (snowflake)
+ */
 function cacheSegment(kit: Kit, cache: CacheState): Segment {
-	const { paint, icons, iconGap } = kit;
-	if (cache.kind === "expired") return seg(`${icons.latency}${iconGap}expired`, 3, paint.error);
-	const tone = cache.remainingMs <= CACHE_WARN_MS ? paint.warning : paint.success;
-	return seg(`${icons.latency}${iconGap}${formatClock(cache.remainingMs + 999)}`, 3, tone);
+	const { paint, icons, gap, fx } = kit;
+	if (cache.kind === "expired") {
+		const text = `${icons.cacheCold}${gap(icons.cacheCold)}cold`;
+		const cold = fx ? (t: string) => fx.fg(fx.palette.cyan, t) : paint.accent;
+		return { text, priority: 3, paint: (t) => (t === text ? cold(icons.cacheCold) + gap(icons.cacheCold) + paint.muted("cold") : cold(t)) };
+	}
+	const urgent = cache.remainingMs <= CACHE_WARN_MS;
+	const time = formatClock(cache.remainingMs + 999);
+	const text = `${icons.cacheWarm}${gap(icons.cacheWarm)}${time}`;
+	const flame = urgent ? paint.error : paint.warning;
+	return {
+		text,
+		priority: 3,
+		paint: (t) => (t === text ? flame(icons.cacheWarm) + gap(icons.cacheWarm) + (urgent ? paint.error : paint.muted)(time) : flame(t)),
+	};
 }
 
 const SEP = " · ";
@@ -204,15 +235,6 @@ function seg(text: string, priority: number, paint: (t: string) => string): Segm
 	return { text, priority, paint };
 }
 
-function identity(text: string): string {
-	return text;
-}
-
-function statusSignature(statuses: ReadonlyMap<string, string>): string {
-	let sig = "";
-	for (const [k, v] of statuses) sig += `${k}\u0000${v}\u0001`;
-	return sig;
-}
 
 /**
  * ████░░░░░░░│░░░ 42% · 420k of 1M
@@ -220,7 +242,7 @@ function statusSignature(statuses: ReadonlyMap<string, string>): string {
  * terminals drop the token counts before the bar.
  */
 function contextSegments(kit: Kit, context: ContextSnapshot, compactionAt: number | undefined, width: number): Segment[] {
-	const { paint, fx } = kit;
+	const { paint } = kit;
 	const percent = context.percent ?? 0;
 	const ratio = context.tokens !== null && compactionAt ? context.tokens / compactionAt : percent / 100;
 	const level: Level = ratio >= 1 ? "high" : ratio >= 0.8 ? "warn" : "ok";
@@ -229,37 +251,15 @@ function contextSegments(kit: Kit, context: ContextSnapshot, compactionAt: numbe
 	const cells = Math.max(BAR_MIN, Math.min(BAR_MAX, Math.floor(width / 5)));
 	// The marker always shows, but keeps track cells after it so it never looks like an end cap.
 	const marker = compactionAt && context.window > 0 ? (compactionAt / context.window) * 100 : undefined;
-	const layout = barCells(percent, cells, marker, MARKER_END_GAP);
-	const glyph = (c: string) => (c === "full" ? "█" : c === "half" ? "▌" : c === "marker" ? "│" : "░");
-	const barText = layout.map(glyph).join("");
+	const bar = slimBar(kit, percent, cells, level, marker, MARKER_END_GAP);
 	const pct = context.percent === null ? "?" : `${Math.round(context.percent)}%`;
-	const full = `${barText} ${pct}`;
-
-	const filled = layout.filter((c) => c === "full" || c === "half").length;
-	const ramp = fx ? fx.ramp(Math.max(1, filled), fx.palette.mint, levelEnd(kit, level)) : undefined;
-	const track = fx ? (t: string) => fx.fg(fx.palette.track, t) : paint.dim;
-	const mark = fx ? (t: string) => fx.fg(fx.palette.amber, t) : paint.warning;
-	const paintBar = () => {
-		let out = "";
-		let i = 0;
-		for (const c of layout) {
-			const g = glyph(c);
-			if (c === "marker") out += mark(g);
-			else if (c === "empty") out += track(g);
-			else out += fx && ramp ? fx.paintRamp(g, ramp, i++) : levelPaint(g);
-		}
-		return out;
-	};
+	const full = `${bar.plain} ${pct}`;
+	const pctPaint = level === "ok" ? paint.muted : levelPaint;
 
 	const used = context.tokens === null ? "?" : formatTokens(context.tokens);
-	const segments: Segment[] = [
-		{ text: full, priority: 1, paint: (t) => (t === full ? paintBar() + " " + levelPaint(pct) : levelPaint(t)) },
-		seg(`${used} of ${formatTokens(context.window)}`, 6, paint.muted),
+	return [
+		{ text: full, priority: 1, paint: (t) => (t === full ? `${bar.styled} ${pctPaint(pct)}` : pctPaint(t)) },
+		seg(`${used} of ${formatTokens(context.window)}`, 6, paint.dim),
 	];
-	return segments;
 }
 
-function levelEnd(kit: Kit, level: Level) {
-	const p = kit.fx!.palette;
-	return level === "ok" ? p.cyan : level === "warn" ? p.amber : p.pink;
-}

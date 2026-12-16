@@ -1,0 +1,175 @@
+// Dock: everything that comes and goes lives above the editor box, so the box
+// never moves. It renders nothing when there is nothing to show; otherwise one
+// line per section with a blank line above (away from the chat) and below
+// (away from the box).
+//
+//   …conversation…
+//
+//     todos    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━── 11/13
+//              ● Agents in the dock
+//              ○ Todos in the dock
+//
+//     tasks    npm test 0:41     build 12s     lint exit 1 · 3s
+//              ⏵ subagent running…
+//
+//   ╭─ box ───────────────────────────────╮
+
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import type { TauConfig } from "../core/config.ts";
+import { formatClock, formatDuration } from "../core/format.ts";
+import type { BgTask } from "../integrations/bgtasks.ts";
+import { todoView, type Todo, type TodoView } from "../integrations/todos.ts";
+import { slimBar } from "./bar.ts";
+import { getKit, type Kit } from "./design.ts";
+
+export interface DockDeps {
+	readonly config: () => TauConfig;
+	/** Other extensions' status texts (pi's footer data), or none before the footer exists. */
+	readonly statuses: () => ReadonlyMap<string, string> | undefined;
+	/** Background tasks from pi-background-tasks, or undefined when it is not connected. */
+	readonly tasks: () => readonly BgTask[] | undefined;
+	/** rpiv-todo's current list, or undefined when there is none. */
+	readonly todos: () => readonly Todo[] | undefined;
+	/** Wall clock (Date.now). */
+	readonly now: () => number;
+}
+
+/** Statuses Tau already shows itself: timestamp-pi's cache countdown. */
+const CACHE_DUPLICATES = new Set(["cache-timestamp-pi"]);
+/** pi-background-tasks' own footer text, replaced by the tasks section. */
+const TASK_DUPLICATES = new Set(["background-tasks"]);
+/** Finished tasks stay in the dock this long, then only the footer recap remains. */
+export const FINISHED_VISIBLE_MS = 5 * 60_000;
+const MAX_FINISHED = 3;
+const INDENT = "  ";
+const ITEM_GAP = "     ";
+
+export class TauDock {
+	private cacheKey = "";
+	private cached: string[] = [];
+	private readonly theme: Theme;
+	private readonly deps: DockDeps;
+
+	constructor(theme: Theme, deps: DockDeps) {
+		this.theme = theme;
+		this.deps = deps;
+	}
+
+	render(width: number): string[] {
+		const config = this.deps.config();
+		const tasks = this.deps.tasks();
+		const now = this.deps.now();
+		const shown = tasks ? dockTasks(tasks, now) : [];
+		const hidden = new Set([...(config.footer.cacheTimer ? CACHE_DUPLICATES : []), ...(tasks ? TASK_DUPLICATES : [])]);
+		const items = config.footer.statuses ? dockItems(this.deps.statuses(), hidden) : [];
+		// Running tasks tick once a second; the key changes only when what is visible does.
+		const taskKey = shown.map((t) => `${t.id}:${t.status}:${t.status === "running" ? Math.floor((now - t.startTime) / 1_000) : ""}`).join(",");
+		const todos = this.deps.todos();
+		const todoKey = todos ? todos.map((t) => `${t.id}${t.status}${t.subject}`).join("\u0002") : "";
+		const key = `${width}|${config.preset}|${config.icons}|${items.join("\u0001")}|${taskKey}|${todoKey}`;
+		if (key === this.cacheKey) return this.cached;
+		this.cacheKey = key;
+
+		const kit = getKit(this.theme, config.preset, config.icons);
+		const label = (name: string) => kit.paint.dim(name.padEnd(LABEL_WIDTH));
+		const blocks: string[][] = [];
+		const view = todos ? todoView(todos) : undefined;
+		if (view) blocks.push(todoLines(kit, view, width, label));
+		const lines: string[] = [];
+		if (shown.length > 0) {
+			const row = shown.map((t) => taskItem(kit, t, now)).join(ITEM_GAP);
+			lines.push(fit(`${INDENT}${label("tasks")}${row}`, width));
+		}
+		for (const text of items) lines.push(fit(`${INDENT}${" ".repeat(LABEL_WIDTH)}${text}`, width));
+		if (lines.length > 0) blocks.push(lines);
+		// A blank line around the dock and between its blocks, so nothing is cramped.
+		this.cached = blocks.length > 0 ? ["", ...blocks.flatMap((b, i) => (i > 0 ? ["", ...b] : b)), ""] : [];
+		return this.cached;
+	}
+
+	invalidate(): void {
+		this.cacheKey = "";
+	}
+}
+
+const LABEL_WIDTH = 9;
+const TODO_BAR = 20;
+
+/**
+ *   todos    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━── 11/13
+ *            ● Agents in the dock, recap           in progress
+ *            ○ Todos in the dock                   next up
+ *            +2 more
+ */
+function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string) => string): string[] {
+	const { paint, icons, gap } = kit;
+	const pad = INDENT + " ".repeat(LABEL_WIDTH);
+	const bar = slimBar(kit, (view.done / view.total) * 100, TODO_BAR, "ok");
+	const lines = [fit(`${INDENT}${label("todos")}${bar.styled} ${paint.muted(`${view.done}/${view.total}`)}`, width)];
+	if (view.done === view.total) {
+		lines[0] += ` ${paint.success(icons.done)} ${paint.dim("all done")}`;
+		return lines;
+	}
+	for (const t of view.active) lines.push(fit(`${pad}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.text(t.subject)}`, width));
+	for (const t of view.next) lines.push(fit(`${pad}${paint.dim(icons.todoPending)}${gap(icons.todoPending)}${paint.muted(t.subject)}`, width));
+	if (view.more > 0) lines.push(`${pad}${paint.dim(`+${view.more} more`)}`);
+	return lines;
+}
+
+function fit(line: string, width: number): string {
+	return visibleWidth(line) > width ? truncateToWidth(line, width, "…") : line;
+}
+
+/** Running tasks first (oldest first), then up to three recently finished ones (newest first). */
+export function dockTasks(tasks: readonly BgTask[], now: number): BgTask[] {
+	const running = tasks.filter((t) => t.status === "running").sort((a, b) => a.startTime - b.startTime);
+	const finished = tasks
+		.filter((t) => t.status !== "running" && !t.seen && t.endTime !== undefined && now - t.endTime < FINISHED_VISIBLE_MS)
+		.sort((a, b) => (b.endTime ?? 0) - (a.endTime ?? 0))
+		.slice(0, MAX_FINISHED);
+	return [...running, ...finished];
+}
+
+/**  npm test 0:41 ·  build 12s ·  lint exit 1 · 3s ·  dev server stopped */
+function taskItem(kit: Kit, task: BgTask, now: number): string {
+	const { icons, gap, paint } = kit;
+	const name = shortName(task);
+	const kindIcon = task.isAgent ? `${paint.dim(icons.agent)}${gap(icons.agent)}` : "";
+	switch (task.status) {
+		case "running":
+			return `${paint.accent(icons.running)}${gap(icons.running)}${kindIcon}${paint.text(name)} ${paint.muted(formatClock(now - task.startTime))}`;
+		case "completed":
+			return `${paint.success(icons.done)}${gap(icons.done)}${kindIcon}${paint.muted(name)} ${paint.dim(took(task))}`;
+		case "failed": {
+			const exit = task.exitCode !== undefined && task.exitCode !== null ? `exit ${task.exitCode} · ` : "";
+			return `${paint.error(icons.failed)}${gap(icons.failed)}${kindIcon}${paint.text(name)} ${paint.error(exit)}${paint.dim(took(task))}`;
+		}
+		case "killed":
+			return `${paint.dim(icons.killed)}${gap(icons.killed)}${kindIcon}${paint.dim(`${name} stopped`)}`;
+	}
+}
+
+function took(task: BgTask): string {
+	return task.endTime !== undefined ? formatDuration(task.endTime - task.startTime) : "";
+}
+
+const NAME_MAX = 28;
+
+/** The task's name, or the first words of its command. */
+export function shortName(task: BgTask): string {
+	const raw = (task.name ?? task.command).replace(/\s+/g, " ").trim();
+	return raw.length > NAME_MAX ? `${raw.slice(0, NAME_MAX - 1)}…` : raw;
+}
+
+/** Status texts worth showing, one per item, newlines flattened. */
+export function dockItems(statuses: ReadonlyMap<string, string> | undefined, hide: ReadonlySet<string>): string[] {
+	if (!statuses) return [];
+	const out: string[] = [];
+	for (const [key, text] of statuses) {
+		if (hide.has(key)) continue;
+		const clean = text.replace(/[\r\n]+/g, " ").trim();
+		if (clean) out.push(clean);
+	}
+	return out;
+}

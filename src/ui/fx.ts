@@ -24,6 +24,8 @@ export interface Palette {
 	readonly pillBg: Color;
 	readonly pillFg: Color;
 	readonly panelBg: Color;
+	/** The brightest point of the shimmer. */
+	readonly glow: Color;
 }
 
 const DARK: Palette = {
@@ -38,6 +40,7 @@ const DARK: Palette = {
 	pillBg: oklchColor(0.32, 0.06, 275),
 	pillFg: oklchColor(0.9, 0.05, 230),
 	panelBg: oklchColor(0.21, 0.03, 275),
+	glow: oklchColor(0.97, 0.04, 220),
 };
 
 const LIGHT: Palette = {
@@ -52,6 +55,7 @@ const LIGHT: Palette = {
 	pillBg: oklchColor(0.9, 0.04, 275),
 	pillFg: oklchColor(0.32, 0.06, 275),
 	panelBg: oklchColor(0.96, 0.015, 275),
+	glow: oklchColor(0.35, 0.12, 270),
 };
 
 const FG_RESET = "\x1b[39m";
@@ -59,6 +63,10 @@ const BG_RESET = "\x1b[49m";
 export const PILL_LEFT = "\ue0b6";
 export const PILL_RIGHT = "\ue0b4";
 const MAX_RAMPS = 64;
+const SHIMMER_WIDTH = 3;
+const SHIMMER_LEVELS = 6;
+const PULSE_LEVELS = 8;
+const PULSE_PERIOD = 16;
 
 export class Fx {
 	readonly palette: Palette;
@@ -85,6 +93,39 @@ export class Fx {
 			this.fgCache.set(color, prefix);
 		}
 		return `${prefix}${text}${FG_RESET}`;
+	}
+
+	/** `n` foreground prefixes blending `from` into `to`, cached. */
+	levels(from: Color, to: Color, n: number): readonly string[] {
+		return this.ramp(n, from, to);
+	}
+
+	/**
+	 * A highlight sweeping across `text`, one step per frame: each character is
+	 * lit by its distance to a moving point, so the word seems to catch the light.
+	 */
+	shimmer(text: string, frame: number, base: Color, highlight: Color): string {
+		const levels = this.levels(base, highlight, SHIMMER_LEVELS);
+		const chars = Array.from(text);
+		const span = chars.length + SHIMMER_WIDTH * 2;
+		const pos = (frame % span) - SHIMMER_WIDTH;
+		let out = "";
+		let last = "";
+		for (let i = 0; i < chars.length; i++) {
+			const d = Math.abs(i - pos);
+			const idx = d >= SHIMMER_WIDTH ? 0 : Math.round((1 - d / SHIMMER_WIDTH) * (SHIMMER_LEVELS - 1));
+			const prefix = levels[idx] ?? "";
+			out += prefix === last ? chars[i] : prefix + chars[i];
+			last = prefix;
+		}
+		return out + FG_RESET;
+	}
+
+	/** A glyph breathing between two colours over `period` frames. */
+	pulse(glyph: string, frame: number, from: Color, to: Color, period = PULSE_PERIOD): string {
+		const levels = this.levels(from, to, PULSE_LEVELS);
+		const phase = (1 - Math.cos((2 * Math.PI * (frame % period)) / period)) / 2;
+		return `${levels[Math.round(phase * (PULSE_LEVELS - 1))] ?? ""}${glyph}${FG_RESET}`;
 	}
 
 	/** Background ANSI prefix for a colour. */

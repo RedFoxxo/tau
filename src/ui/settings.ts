@@ -64,6 +64,13 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 			currentValue: toggle(config.editor.contextBar),
 			values: [ON, OFF],
 		},
+		{
+			id: "editor.doubleEscape",
+			label: "Editor: Esc twice to stop",
+			description: "While the agent works, one Esc arms and a second one stops",
+			currentValue: toggle(config.editor.doubleEscape),
+			values: [ON, OFF],
+		},
 		...FOOTER_SEGMENTS.map((key) => ({
 			id: `footer.${key}`,
 			label: `Footer: ${SEGMENT_LABELS[key]}`,

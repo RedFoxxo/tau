@@ -29,6 +29,15 @@ export interface Icons {
 	readonly latency: string;
 	readonly done: string;
 	readonly ready: string;
+	readonly running: string;
+	readonly failed: string;
+	readonly killed: string;
+	readonly agent: string;
+	readonly tasks: string;
+	readonly cacheWarm: string;
+	readonly cacheCold: string;
+	readonly todoActive: string;
+	readonly todoPending: string;
 	readonly stall: string;
 	readonly bash: string;
 	readonly contextFiles: string;
@@ -61,10 +70,11 @@ export interface Kit {
 	readonly preset: Preset;
 	readonly icons: Icons;
 	/**
-	 * Space after an icon. Nerd Font icons get two: terminals such as kitty draw
-	 * them over the following cell, leaving one cell of air before the text.
+	 * Space after an icon. Nerd Font glyphs differ in width: thin ones (bulb,
+	 * branch, hourglass) read right with one space, wide ones (folder, check
+	 * circle, brand logos) need two, or they touch the text.
 	 */
-	readonly iconGap: string;
+	readonly gap: (icon: string) => string;
 	/** Brand icon for a model: Claude, OpenAI, Google, or a sparkle. */
 	readonly modelIcon: (provider: string | undefined, modelId: string) => string;
 	readonly lines: Lines;
@@ -115,6 +125,15 @@ const ICONS: Record<IconSet, Icons> = {
 		latency: "\u{f4e3}", // oct-hourglass
 		done: "\u{f42e}", // oct-check
 		ready: "\u{f4a4}", // oct-check_circle_fill
+		running: "\u{f46a}", // oct-sync
+		failed: "\u{f52f}", // oct-x_circle
+		killed: "\u{f46e}", // oct-stop
+		agent: "\u{f4be}", // oct-dependabot
+		tasks: "\u{f489}", // oct-terminal
+		cacheWarm: "\u{f0238}", // md-fire
+		cacheCold: "\u{f0717}", // md-snowflake
+		todoActive: "●",
+		todoPending: "○",
 		stall: "\u{f421}", // oct-alert
 		bash: "\u{f489}", // oct-terminal
 		contextFiles: "\u{f405}", // oct-book
@@ -140,6 +159,15 @@ const ICONS: Record<IconSet, Icons> = {
 		latency: "↦",
 		done: "✓",
 		ready: "✓",
+		running: "⟳",
+		failed: "✗",
+		killed: "■",
+		agent: "◆",
+		tasks: "$",
+		cacheWarm: "◉",
+		cacheCold: "○",
+		todoActive: "●",
+		todoPending: "○",
 		stall: "‖",
 		bash: "$",
 		contextFiles: "▤",
@@ -165,6 +193,15 @@ const ICONS: Record<IconSet, Icons> = {
 		latency: "->",
 		done: "ok",
 		ready: "ok",
+		running: "~",
+		failed: "x",
+		killed: "#",
+		agent: "*",
+		tasks: "$",
+		cacheWarm: "c",
+		cacheCold: "c",
+		todoActive: "*",
+		todoPending: "-",
 		stall: "||",
 		bash: "$",
 		contextFiles: "=",
@@ -182,8 +219,29 @@ const NERD_BRANDS: ReadonlyArray<[RegExp, string]> = [
 	[/copilot/, "\u{f4b8}"], // oct-copilot
 ];
 const NERD_SPARKLE = "\u{ec10}"; // cod-sparkle
-/** kitty draws a Nerd Font icon two cells wide over the space after it, so two spaces leave one cell of air. */
-const NERD_ICON_GAP = "  ";
+/** Thin Nerd Font glyphs: one space after them. Every other Nerd Font icon gets two. */
+const NARROW_NERD = new Set([
+	"\u{f400}", // oct-light_bulb
+	"\u{f418}", // oct-git_branch
+	"\u{f4e3}", // oct-hourglass
+	"\u{f520}", // oct-stopwatch
+	"\u{f42e}", // oct-check
+	"\u{f467}", // oct-x
+	"\u{f46a}", // oct-sync
+	"\u{f46e}", // oct-stop
+	"\u{f489}", // oct-terminal
+]);
+
+export function iconGap(iconSet: IconSet, icon: string): string {
+	if (iconSet !== "nerd" || !isPrivateUse(icon)) return " ";
+	return NARROW_NERD.has(icon) ? " " : "  ";
+}
+
+/** Nerd Font icons live in Unicode's private-use areas; ordinary symbols (●, ✓) do not. */
+function isPrivateUse(icon: string): boolean {
+	const cp = icon.codePointAt(0) ?? 0;
+	return (cp >= 0xe000 && cp <= 0xf8ff) || (cp >= 0xf0000 && cp <= 0xffffd);
+}
 
 export function brandIcon(iconSet: IconSet, provider: string | undefined, modelId: string): string {
 	if (iconSet !== "nerd") return ICONS[iconSet].model;
@@ -289,7 +347,7 @@ function buildNova(theme: Theme, iconSet: IconSet): Kit {
 	return {
 		preset: "nova",
 		icons: ICONS[iconSet],
-		iconGap: iconSet === "nerd" ? NERD_ICON_GAP : " ",
+		gap: (icon) => iconGap(iconSet, icon),
 		modelIcon: (provider, id) => brandIcon(iconSet, provider, id),
 		lines,
 		chip: false,
@@ -333,7 +391,7 @@ function buildThemed(theme: Theme, preset: Preset, iconSet: IconSet): Kit {
 	return {
 		preset,
 		icons: ICONS[iconSet],
-		iconGap: iconSet === "nerd" ? NERD_ICON_GAP : " ",
+		gap: (icon) => iconGap(iconSet, icon),
 		modelIcon: (provider, id) => brandIcon(iconSet, provider, id),
 		lines,
 		chip: preset === "bold",

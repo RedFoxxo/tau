@@ -12,15 +12,15 @@ a command palette (see the roadmap).
   (context files, skills, prompts, extensions) with every name in a grid. It
   replaces pi's `[Context] [Skills] …` listing; set `"quietStartup": "header"`
   in `~/.pi/agent/settings.json` so pi hides its own.
-- **Footer:** one main row: the folder pill and git branch on the left;
-  `████░░░│░░ 42% · 420k of 1M · $1.23 · cache 4:12` on the right, led by
-  `working 0:42` while the agent runs. The amber `│` marks where compaction
-  triggers (pi's reserve or pi-observational-memory's threshold, whichever
-  comes first). `cache 4:12` counts down until the provider's prompt cache
-  expires (5 minutes, or 1 hour with `PI_CACHE_RETENTION=long` or 1-hour
-  writes), turning amber under a minute and pink when expired. Other
-  extensions' statuses (background tasks, subagents) follow after a blank
-  line. Tokens, cache hit % and last-reply details are opt-in in `/tau`.
+- **Footer:** always exactly two rows, so the box never moves. Row 1: folder and
+  branch · cost and the prompt cache's time left (an hourglass; amber under a
+  minute, pink when expired; follows pi's idle cache warming). Row 2: Ready /
+  Working / Compacting with a short recap of running background work · the
+  context bar with an amber `│` where compaction triggers, and `2% · 23k of 1M`.
+- **Dock:** everything that comes and goes sits above the box: background tasks
+  from pi-background-tasks (through its official host interface; running ones
+  with elapsed time, finished ones for five minutes) and other extensions'
+  status texts. Empty when there is nothing to show.
 - **Editor:** pi's own editor in a closed rounded box labelled
   `provider / model · thinking` (or bash mode). Editing, cursor, mouse and IME
   are untouched. The context bar can also be drawn into the bottom border

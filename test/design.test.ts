@@ -27,7 +27,15 @@ test("non-nerd icon sets keep their plain model glyph", () => {
 	assert.equal(brandIcon("ascii", "openai", "gpt-5"), "*");
 });
 
-test("nerd icons get two spaces (kitty draws them over one, leaving one of air)", () => {
-	assert.equal(getKit(fakeTheme(), "nova", "nerd").iconGap, "  ");
-	assert.equal(getKit(fakeTheme(), "nova", "unicode").iconGap, " ");
+test("thin nerd icons get one space, wide ones two, plain icons one", () => {
+	const nerd = getKit(fakeTheme(), "nova", "nerd");
+	assert.equal(nerd.gap(nerd.icons.thinking), " ", "bulb");
+	assert.equal(nerd.gap(nerd.icons.branch), " ", "branch");
+	assert.equal(nerd.gap(nerd.icons.latency), " ", "hourglass");
+	assert.equal(nerd.gap(nerd.icons.cwd), "  ", "folder");
+	assert.equal(nerd.gap(nerd.icons.ready), "  ", "check circle");
+	assert.equal(nerd.gap(CLAUDE), "  ", "claude logo");
+	assert.equal(nerd.gap("●"), " ", "ordinary symbols get one space");
+	const plain = getKit(fakeTheme(), "nova", "unicode");
+	assert.equal(plain.gap(plain.icons.cwd), " ");
 });
