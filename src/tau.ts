@@ -7,11 +7,11 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { getAgentDir, highlightCode, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { estimateTokens, getAgentDir, highlightCode, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { applySetting, defaultConfig, loadConfig, nextDockSize, saveConfig, type TauConfig } from "./core/config.ts";
 import { type CacheClock, cacheState, nextCacheClock } from "./core/cache.ts";
-import { compactionPoint } from "./core/context.ts";
+import { compactionPoint, memoryEstimate } from "./core/context.ts";
 import { buildInventory } from "./core/inventory.ts";
 import type { Measure } from "./core/layout.ts";
 import { Perf } from "./core/perf.ts";
@@ -82,12 +82,35 @@ export default function tau(pi: ExtensionAPI) {
 		state.modelId = ctx.model?.id;
 		state.modelProvider = ctx.model?.provider;
 		state.thinking = pi.getThinkingLevel() as ThinkingLevel;
+		updateCompactionPoint(ctx);
+	};
+
+	/** Per message, pi's token estimate (messages never change, so it is computed once). */
+	const estimates = new WeakMap<object, number>();
+	const estimateOnce = (message: unknown) => {
+		if (!message || typeof message !== "object") return 0;
+		let tokens = estimates.get(message);
+		if (tokens === undefined) {
+			tokens = estimateTokens(message as Parameters<typeof estimateTokens>[0]);
+			estimates.set(message, tokens);
+		}
+		return tokens;
+	};
+
+	/**
+	 * Where compaction really happens: pi's point, or pi-observational-memory's threshold
+	 * converted from its own estimate of the conversation to pi's real count.
+	 */
+	const updateCompactionPoint = (ctx: ExtensionContext) => {
+		const loaded = memoryLoaded();
 		state.compactionAt = compactionPoint({
 			window: ctx.model?.contextWindow ?? 0,
 			provider: ctx.model?.provider,
 			modelId: ctx.model?.id,
 			settings: pi.getSettings(),
-			memoryLoaded: memoryLoaded(),
+			memoryLoaded: loaded,
+			realTokens: state.context?.tokens ?? null,
+			...(loaded ? { memoryEstimate: memoryEstimate(ctx.sessionManager.getBranch(), estimateOnce) } : {}),
 		})?.tokens;
 	};
 
@@ -95,6 +118,7 @@ export default function tau(pi: ExtensionAPI) {
 		const usage = ctx.getContextUsage();
 		if (usage) {
 			state.context = { percent: usage.percent, tokens: usage.tokens, window: usage.contextWindow };
+			updateCompactionPoint(ctx);
 			return;
 		}
 		// No estimate yet: a fresh session is empty; otherwise the size is unknown until the next reply.

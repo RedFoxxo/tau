@@ -8,6 +8,10 @@ export interface CompactionInputs {
 	readonly settings: unknown;
 	/** True when pi-observational-memory is loaded, so its own trigger applies. */
 	readonly memoryLoaded: boolean;
+	/** The real context size (pi's count), to convert the memory threshold to it. */
+	readonly realTokens?: number | null;
+	/** pi-observational-memory's own estimate of the same conversation (see memoryEstimate). */
+	readonly memoryEstimate?: number;
 }
 
 export interface CompactionPoint {
@@ -42,10 +46,43 @@ export function compactionPoint(input: CompactionInputs): CompactionPoint | unde
 			mode === "ratio"
 				? Math.max(1, Math.floor(window * (num(om.compactAfterTokensRatio) ?? MEMORY_DEFAULTS.ratio)))
 				: (num(om.compactAfterTokens) ?? MEMORY_DEFAULTS.tokens);
-		candidates.push({ tokens: Math.min(tokens, window), source: "memory" });
+		// It compares its threshold with its own, smaller estimate of the conversation (messages
+		// only, ~chars/4), not with pi's real count. Convert it, or the marker promises a
+		// compaction that comes much later; beyond the window it never comes first.
+		const real = input.realTokens ?? undefined;
+		const estimate = input.memoryEstimate;
+		const scaled = real && estimate && estimate > 0 ? Math.round((tokens * real) / estimate) : tokens;
+		if (scaled < window) candidates.push({ tokens: scaled, source: "memory" });
 	}
 
 	return candidates.sort((a, b) => a.tokens - b.tokens)[0];
+}
+
+/**
+ * pi-observational-memory's progress measure (its rawTokensSinceLastCompaction):
+ * the estimated tokens of conversation entries since the last compaction's
+ * first kept entry. `estimate` is pi's estimateTokens for one message.
+ */
+export function memoryEstimate(entries: readonly unknown[], estimate: (message: unknown) => number): number {
+	type E = { type?: string; id?: string; firstKeptEntryId?: string; message?: unknown; content?: unknown; summary?: unknown };
+	const list = entries as readonly E[];
+	let start = 0;
+	for (let i = list.length - 1; i >= 0; i--) {
+		if (list[i]?.type !== "compaction") continue;
+		const kept = list.findIndex((e) => e?.id === list[i]!.firstKeptEntryId);
+		start = kept >= 0 ? kept : i + 1;
+		break;
+	}
+	let total = 0;
+	for (let i = start; i < list.length; i++) {
+		const e = list[i];
+		if (e?.type === "message" && e.message) total += estimate(e.message);
+		else if (e?.type === "custom_message" && typeof e.content === "string") total += Math.ceil(e.content.length / 4);
+		else if (e?.type === "custom_message" && Array.isArray(e.content)) {
+			for (const block of e.content as Array<{ type?: string; text?: string }>) if (block?.type === "text" && block.text) total += Math.ceil(block.text.length / 4);
+		} else if (e?.type === "branch_summary" && typeof e.summary === "string") total += Math.ceil(e.summary.length / 4);
+	}
+	return total;
 }
 
 export type Cell = "full" | "half" | "empty" | "marker";
