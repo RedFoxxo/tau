@@ -29,6 +29,10 @@
   pi-subagents' live inspector (/subagents-fleet).
 - /tau keys: a cheatsheet of Tau's keys and commands (pi's /hotkeys lists the
   keys too, under "Extensions").
+- Footer row 1 splits before dropping anything: a long path or branch moves
+  limits, cost and cache to a right-aligned row of their own (three rows).
+- /tau drops dismissed settings (spinner/context bar in the box, footer model,
+  status line, details row, extension statuses); they keep their defaults.
 - Claude subscription limits next to the cost: "5h 34% · 7d 61%", amber from
   80 %, red from 95 %, with the time to reset once nearly full. Read from each
   answer's anthropic-ratelimit-unified-* headers and from the usage endpoint

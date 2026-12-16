@@ -27,6 +27,9 @@ const SEGMENT_LABELS: Record<FooterSegment, string> = {
 	lastRun: "Details: last reply",
 };
 
+/** Footer settings that were dismissed: the model is on the box, the status line always shows, the details row and statuses moved. */
+const HIDDEN_SEGMENTS = new Set<FooterSegment>(["model", "timer", "tokens", "cache", "lastRun", "statuses"]);
+
 function toggle(value: boolean): string {
 	return value ? ON : OFF;
 }
@@ -51,25 +54,11 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 		{ id: "header", label: "Header", description: "pi restores the built-in header", currentValue: config.header, values: [...HEADERS] },
 		{ id: "editor.modeLabel", label: "Editor: model and thinking", currentValue: toggle(config.editor.modeLabel), values: [ON, OFF] },
 		{
-			id: "editor.spinnerInBorder",
-			label: "Editor: spinner in border",
-			description: "Replaces the model label while working; applies after /reload",
-			currentValue: toggle(config.editor.spinnerInBorder),
-			values: [ON, OFF],
-		},
-		{
 			id: "dockSize",
 			label: "Dock: size",
 			description: "Agents, todos and tasks above the editor: one line each, a few lines, or everything (Alt+V)",
 			currentValue: config.dockSize,
 			values: ["compact", "normal", "full"],
-		},
-		{
-			id: "editor.contextBar",
-			label: "Editor: context bar",
-			description: "Also draw the context bar into the box's bottom border",
-			currentValue: toggle(config.editor.contextBar),
-			values: [ON, OFF],
 		},
 		{
 			id: "editor.doubleEscape",
@@ -78,11 +67,11 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 			currentValue: toggle(config.editor.doubleEscape),
 			values: [ON, OFF],
 		},
-		...FOOTER_SEGMENTS.map((key) => ({
+		// Dismissed segments keep their default behaviour but are no longer offered here.
+		...FOOTER_SEGMENTS.filter((key) => !HIDDEN_SEGMENTS.has(key)).map((key) => ({
 			id: `footer.${key}`,
 			label: `Footer: ${SEGMENT_LABELS[key]}`,
-			...(key === "model" ? { description: "The model is already shown on the editor box" } : {}),
-
+			
 			currentValue: toggle(config.footer[key]),
 			values: [ON, OFF],
 		})),

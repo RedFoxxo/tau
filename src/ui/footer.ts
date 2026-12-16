@@ -122,7 +122,8 @@ export class TauFooter {
 
 		// Narrow terminals drop details first; essentials move to a row of their own.
 		const main = [
-			...layoutResponsive(place, spend, rowOptions, ESSENTIAL),
+			// Row 1 splits before dropping: a long path or branch pushes limits, cost and cache to a row of their own.
+			...layoutResponsive(place, spend, rowOptions, ESSENTIAL, true),
 			...layoutResponsive(doing, context, rowOptions, ESSENTIAL),
 		].filter((row) => row.trim().length > 0);
 		if (main.length > 0) groups.push(main);

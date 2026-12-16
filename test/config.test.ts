@@ -79,3 +79,14 @@ test("next dock size cycles compact → normal → full → compact", () => {
 	assert.equal(nextDockSize("normal"), "full");
 	assert.equal(nextDockSize("full"), "compact");
 });
+
+test("/tau no longer offers settings that were dismissed", async () => {
+	const { settingsItems } = await import("../src/ui/settings.ts");
+	const ids = settingsItems(defaultConfig()).map((i) => i.id);
+	for (const gone of ["editor.spinnerInBorder", "editor.contextBar", "footer.model", "footer.timer", "footer.tokens", "footer.cache", "footer.lastRun", "footer.statuses"]) {
+		assert.ok(!ids.includes(gone), gone);
+	}
+	for (const kept of ["enabled", "preset", "icons", "header", "dockSize", "editor.modeLabel", "editor.doubleEscape", "footer.cwd", "footer.branch", "footer.cost", "footer.cacheTimer", "footer.context"]) {
+		assert.ok(ids.includes(kept), kept);
+	}
+});

@@ -150,7 +150,8 @@ test("narrow terminals keep the essentials: folder, cache, status and bar", () =
 			assert.match(text, pattern, `${name} @${width}`);
 		}
 	}
-	assert.doesNotMatch(plain(footerFor(liveState()).render(50)[0]!), /build footer/, "session drops first");
+	assert.match(plain(footerFor(liveState()).render(50)[0]!), /build footer/, "row 1 splits before anything is dropped");
+	assert.doesNotMatch(plain(footerFor(liveState()).render(30)[0]!), /build footer/, "too narrow even alone: the session drops first");
 });
 
 test("the compaction marker always shows, but never in the last two cells", () => {
@@ -181,4 +182,17 @@ test("the footer recaps running background work next to the status", () => {
 	state.recap = { jobs: 0, services: 2, agents: 0 };
 	state.bump();
 	assert.match(footerFor(state).render(170).map(plain)[1]!, /Ready · \S 2 servers +/u, "servers only");
+});
+
+test("when the place and the spend don't fit on one row, the spend gets a row of its own (nothing dropped)", () => {
+	const state = liveState();
+	state.cwd = "/home/me/Repos/mamami-ai/apps/very/long/project/path/tau";
+	state.sessionName = "a really long session name about footer rows";
+	state.limits = { observedAt: 1_000_000, windows: [{ key: "5h", used: 34 }, { key: "7d", used: 61 }] };
+	const rows = footerFor(state).render(100).map((r) => plain(r).trimEnd());
+	assert.equal(rows.length, 3, rows.join("\n"));
+	assert.match(rows[0]!, /a really long session name about footer rows$/, "row 1 keeps everything about the place");
+	assert.match(rows[1]!, new RegExp(`^ +5h 34% · 7d 61% · \\$1\\.23 · ${FLAME} 4:12$`, "u"), "row 2: right-aligned limits, cost, cache");
+	assert.match(rows[2]!, /Ready/);
+	assert.equal(footerFor(liveState()).render(170).length, 2, "two rows when it all fits");
 });

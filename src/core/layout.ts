@@ -79,6 +79,8 @@ export function layoutResponsive(
 	right: readonly Segment[],
 	options: RowOptions,
 	essential: number,
+	/** Before dropping anything, put the right side on a row of its own (right-aligned). */
+	splitFirst = false,
 ): string[] {
 	const { measure, width } = options;
 	const gap = options.gap ?? 2;
@@ -90,6 +92,9 @@ export function layoutResponsive(
 
 	let l = left.filter((s) => s.text.length > 0);
 	let r = right.filter((s) => s.text.length > 0);
+	if (splitFirst && l.length > 0 && r.length > 0 && total(l, r) > width) {
+		return [...layoutResponsive(l, [], options, essential), ...layoutResponsive([], r, options, essential)];
+	}
 	// Drop optional segments, least important first, until the row fits.
 	while (total(l, r) > width) {
 		const optional = [...l, ...r].filter((s) => s.priority > essential);
