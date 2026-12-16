@@ -4,7 +4,7 @@
 // Components compare versions and return cached lines when nothing changed.
 // The per-token hot path (message_update) records a timestamp and nothing else.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CompactionSummaryMessageComponent, estimateTokens, getAgentDir, highlightCode, keyText, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
@@ -19,7 +19,7 @@ import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
-import { fromAnthropicUsage, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, usageDue, type Limits } from "./integrations/limits.ts";
+import { fromAnthropicUsage, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, usageCacheEntry, usageDue, withUsageCacheEntry, type Limits, type UsageCacheEntry } from "./integrations/limits.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent, type MemoryEvent } from "./integrations/memory.ts";
 import { SubagentsClient } from "./integrations/subagents.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
@@ -705,10 +705,24 @@ export default function tau(pi: ExtensionAPI) {
 
 	const limitsByProvider = new Map<string, Limits>();
 	let usageTimer: ReturnType<typeof setInterval> | undefined;
-	/** No usage requests before this time (Date.now), after a 429 or an error. */
-	let usagePausedUntil = 0;
-	/** When the usage endpoint was last asked, per provider. */
-	const usageAskedAt = new Map<string, number>();
+	/** Shared by every pi window: they ask the endpoint once between them, and a reload shows the last reading at once. */
+	const usageFile = join(getAgentDir(), "tau-usage.json");
+	const readUsageFile = (): unknown => {
+		try {
+			return JSON.parse(readFileSync(usageFile, "utf8"));
+		} catch {
+			return undefined;
+		}
+	};
+	const updateUsageFile = (provider: string, patch: UsageCacheEntry) => {
+		try {
+			const tmp = `${usageFile}.${process.pid}.tmp`;
+			writeFileSync(tmp, JSON.stringify(withUsageCacheEntry(readUsageFile(), provider, patch)));
+			renameSync(tmp, usageFile);
+		} catch {
+			// the cache is an optimisation; without it each window just asks for itself
+		}
+	};
 
 	/** The provider id when the current model runs on a Claude subscription login, else undefined. */
 	const claudeSubscription = (ctx: ExtensionContext): string | undefined => {
@@ -730,9 +744,16 @@ export default function tau(pi: ExtensionAPI) {
 	/** Asks the usage endpoint (what Claude Code's /usage reads); quiet on any failure. */
 	const pollUsage = async (ctx: ExtensionContext, reason: "tick" | "answer" = "tick") => {
 		const provider = claudeSubscription(ctx);
-		if (!provider || Date.now() < usagePausedUntil) return;
-		if (!usageDue(usageAskedAt.get(provider), Date.now(), reason)) return;
-		usageAskedAt.set(provider, Date.now());
+		if (!provider) return;
+		// Another window's reading first: shown at once, and maybe no need to ask.
+		const shared = usageCacheEntry(readUsageFile(), provider);
+		if (shared.limits) {
+			limitsByProvider.set(provider, mergeLimits(limitsByProvider.get(provider), shared.limits));
+			showLimits(ctx);
+		}
+		const now = Date.now();
+		if (now < (shared.pausedUntil ?? 0) || !usageDue(shared.askedAt, now, reason)) return;
+		updateUsageFile(provider, { askedAt: now });
 		try {
 			const token = await ctx.modelRegistry.getApiKeyForProvider(provider);
 			if (!token) return;
@@ -742,15 +763,18 @@ export default function tau(pi: ExtensionAPI) {
 			});
 			if (!response.ok) {
 				// 429: shared with Claude Code, back off; other errors: try again later too.
-				usagePausedUntil = Date.now() + (response.status === 429 ? 3 : 1) * USAGE_POLL_MS;
+				// Every window pauses; the last reading stays on screen.
+				updateUsageFile(provider, { pausedUntil: Date.now() + (response.status === 429 ? 3 : 1) * USAGE_POLL_MS });
 				return;
 			}
 			const reading = fromAnthropicUsage(await response.json(), Date.now());
 			if (!reading) return;
-			limitsByProvider.set(provider, mergeLimits(limitsByProvider.get(provider), reading));
+			const merged = mergeLimits(limitsByProvider.get(provider), reading);
+			limitsByProvider.set(provider, merged);
+			updateUsageFile(provider, { limits: merged });
 			showLimits(ctx);
 		} catch {
-			usagePausedUntil = Date.now() + USAGE_POLL_MS;
+			updateUsageFile(provider, { pausedUntil: Date.now() + USAGE_POLL_MS });
 		}
 	};
 

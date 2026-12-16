@@ -33,12 +33,62 @@ export const USAGE_POLL_MS = 5 * 60_000;
 /** After an answer, ask again at most this often. */
 export const USAGE_AFTER_ANSWER_MS = 60_000;
 
+/** A tick may come a little early (timers of different windows drift). */
+const TICK_SLACK_MS = 10_000;
+
 /**
- * Whether to ask the usage endpoint now: always on the 5-minute tick, after
- * an answer only when the last ask is over a minute old.
+ * Whether to ask the usage endpoint now. `lastAskedAt` is shared by all pi
+ * windows (see the usage cache): a tick asks when nobody asked in the last
+ * ~5 minutes, an answer when nobody asked in the last minute.
  */
 export function usageDue(lastAskedAt: number | undefined, now: number, reason: "tick" | "answer"): boolean {
-	return reason === "tick" || lastAskedAt === undefined || now - lastAskedAt >= USAGE_AFTER_ANSWER_MS;
+	if (lastAskedAt === undefined) return true;
+	const gap = reason === "tick" ? USAGE_POLL_MS - TICK_SLACK_MS : USAGE_AFTER_ANSWER_MS;
+	return now - lastAskedAt >= gap;
+}
+
+/**
+ * One login's entry in the usage cache file, shared by every pi window so
+ * that they ask the endpoint once between them (it answers 429 when asked
+ * too often) and a reloaded window shows the last reading at once.
+ */
+export interface UsageCacheEntry {
+	readonly limits?: Limits;
+	/** Date.now() when a window last asked the endpoint. */
+	readonly askedAt?: number;
+	/** No window asks before this time (after a 429 or an error). */
+	readonly pausedUntil?: number;
+}
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+function asLimits(v: unknown): Limits | undefined {
+	const l = v as { observedAt?: unknown; windows?: unknown } | undefined;
+	if (!l || !isNum(l.observedAt) || !Array.isArray(l.windows)) return undefined;
+	const windows = l.windows.filter(
+		(w): w is LimitWindow => !!w && (w.key === "5h" || w.key === "7d") && isNum(w.used) && (w.resetsAt === undefined || isNum(w.resetsAt)),
+	);
+	return windows.length > 0 ? { observedAt: l.observedAt, windows } : undefined;
+}
+
+/** The entry for a login from the parsed cache file; anything malformed is left out. */
+export function usageCacheEntry(file: unknown, provider: string): UsageCacheEntry {
+	if (!file || typeof file !== "object") return {};
+	const raw = (file as Record<string, unknown>)[provider] as Record<string, unknown> | undefined;
+	if (!raw || typeof raw !== "object") return {};
+	const limits = asLimits(raw.limits);
+	return {
+		...(isNum(raw.askedAt) ? { askedAt: raw.askedAt } : {}),
+		...(limits ? { limits } : {}),
+		...(isNum(raw.pausedUntil) ? { pausedUntil: raw.pausedUntil } : {}),
+	};
+}
+
+/** The cache file with `patch` merged into one login's entry. */
+export function withUsageCacheEntry(file: unknown, provider: string, patch: UsageCacheEntry): Record<string, UsageCacheEntry> {
+	const all = file && typeof file === "object" ? { ...(file as Record<string, UsageCacheEntry>) } : {};
+	all[provider] = { ...usageCacheEntry(file, provider), ...patch };
+	return all;
 }
 
 const WARN = 80;

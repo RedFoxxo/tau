@@ -33,6 +33,9 @@
   limits, cost and cache to a right-aligned row of their own (three rows).
 - /tau drops dismissed settings (spinner/context bar in the box, footer model,
   status line, details row, extension statuses); they keep their defaults.
+- Claude limits are shared by all pi windows through ~/.pi/agent/tau-usage.json:
+  one window asks the usage endpoint, all show the reading, a reload shows the
+  last one at once, and a 429 pauses every window instead of hiding the limits.
 - pi's compaction block is drawn as a quiet divider ("compacted · 728k tokens ·
   18:18 ─── ctrl+o to read"); expanded, the summary sits indented below it.
 - /tau "Chat: thinking" shows or hides the model's thinking (display only;

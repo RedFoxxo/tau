@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromAnthropicUsage, limitsText, mergeLimits, usageDue } from "../src/integrations/limits.ts";
+import { fromAnthropicUsage, limitsText, mergeLimits, usageCacheEntry, usageDue, withUsageCacheEntry } from "../src/integrations/limits.ts";
 import { getKit } from "../src/ui/design.ts";
 import { fakeTheme } from "./fixtures.ts";
 
@@ -45,5 +45,22 @@ test("the usage endpoint is asked at most once a minute after answers, and on ev
 	assert.equal(usageDue(undefined, NOW, "answer"), true, "never asked: ask");
 	assert.equal(usageDue(NOW - 30_000, NOW, "answer"), false, "asked 30 s ago: wait");
 	assert.equal(usageDue(NOW - 61_000, NOW, "answer"), true);
-	assert.equal(usageDue(NOW - 30_000, NOW, "tick"), true, "the 5-minute tick always asks");
+	// Shared by all windows: a tick asks only when no window asked in the last ~5 minutes.
+	assert.equal(usageDue(NOW - 30_000, NOW, "tick"), false, "another window asked 30 s ago");
+	assert.equal(usageDue(NOW - 5 * 60_000, NOW, "tick"), true);
+});
+
+test("usage cache shared by all pi windows: one entry per login, last reading, when asked, pause", () => {
+	const reading = { observedAt: NOW - 1_000, windows: [{ key: "5h" as const, used: 34 }] };
+	let file: unknown = undefined;
+	assert.deepEqual(usageCacheEntry(file, "anthropic-team"), {});
+	file = withUsageCacheEntry(file, "anthropic-team", { askedAt: NOW - 2_000 });
+	file = withUsageCacheEntry(file, "anthropic-team", { limits: reading });
+	file = withUsageCacheEntry(file, "anthropic", { pausedUntil: NOW + 900_000 });
+	assert.deepEqual(usageCacheEntry(file, "anthropic-team"), { askedAt: NOW - 2_000, limits: reading });
+	assert.deepEqual(usageCacheEntry(file, "anthropic"), { pausedUntil: NOW + 900_000 });
+	// Survives a JSON round trip (it is a file), and junk is ignored.
+	assert.deepEqual(usageCacheEntry(JSON.parse(JSON.stringify(file)), "anthropic-team").limits, reading);
+	assert.deepEqual(usageCacheEntry({ "anthropic-team": { askedAt: "x", limits: { windows: 3 } } }, "anthropic-team"), {});
+	assert.deepEqual(usageCacheEntry("garbage", "anthropic-team"), {});
 });
