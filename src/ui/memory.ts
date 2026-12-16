@@ -22,7 +22,7 @@ export function memoryLines(kit: Kit, event: MemoryEvent, expanded: boolean, wid
 	for (const item of event.items) {
 		const bullet = item.important ? paint.warning("▪") : paint.dim("·");
 		const wrapped = wrapTextWithAnsi(item.text, textWidth);
-		wrapped.forEach((part, i) => lines.push(`${ITEM_INDENT}${i === 0 ? bullet : " "} ${paint.text(part)}`));
+		wrapped.forEach((part, i) => lines.push(`${ITEM_INDENT}${i === 0 ? bullet : " "} ${paint.muted(part)}`));
 	}
 	return lines;
 }

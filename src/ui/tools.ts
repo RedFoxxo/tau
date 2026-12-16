@@ -15,6 +15,7 @@ import type { IconSet } from "../core/config.ts";
 import type { Kit } from "./design.ts";
 
 const NAME_WIDTH = 6;
+const RIGHT_MARGIN = 1;
 const INDENT = " ";
 
 type Args = Record<string, unknown>;
@@ -121,12 +122,14 @@ export function toolRow(kit: Kit, name: string, summary: string, status: string,
 	const icon = toolIcon(kit.iconSet, name);
 	// The same space after every icon, so tool names line up from row to row.
 	const space = kit.iconSet === "nerd" ? "  " : " ";
-	const left = `${INDENT}${expanded ? paint.accent(icon) : paint.secondary(icon)}${space}${paint.muted(name.padEnd(NAME_WIDTH))} `;
+	// Quiet greys: the answer's text stays the brightest thing on screen.
+	const left = `${INDENT}${expanded ? paint.accent(icon) : paint.secondary(icon)}${space}${paint.dim(name.padEnd(NAME_WIDTH))} `;
 	const right = status ? `  ${status}` : "";
-	const room = Math.max(0, width - visibleWidth(left) - visibleWidth(right));
+	// One cell free on the right, like the text margin; pi's scrollbar can sit in the last column.
+	const room = Math.max(0, width - RIGHT_MARGIN - visibleWidth(left) - visibleWidth(right));
 	const text = visibleWidth(summary) > room ? truncateToWidth(summary, room, "…") : summary;
 	const fill = " ".repeat(Math.max(0, room - visibleWidth(text)));
-	return `${left}${paint.text(text)}${fill}${right}`;
+	return `${left}${paint.muted(text)}${fill}${right}`;
 }
 
 /** Lines of text in a tool result, or undefined when it has no text. */

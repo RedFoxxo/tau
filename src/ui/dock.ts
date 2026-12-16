@@ -135,8 +135,8 @@ function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, widt
 	const pad = INDENT + " ".repeat(LABEL_WIDTH);
 	if (size === "compact") {
 		// agents   🤖 6 · scout 0:10 · worker 0:20 · scout 0:30 …
-		const each = agents.map((a) => `${paint.text(a.role ?? a.agent)}${a.startedAt !== undefined ? ` ${paint.dim(formatClock(Math.max(0, now - a.startedAt)))}` : ""}`);
-		return [withHint(kit, fit(`${INDENT}${label("agents")}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.text(String(agents.length))}${paint.dim(" · ")}${each.join(paint.dim(" · "))}`, width), width)];
+		const each = agents.map((a) => `${paint.muted(a.role ?? a.agent)}${a.startedAt !== undefined ? ` ${paint.dim(formatClock(Math.max(0, now - a.startedAt)))}` : ""}`);
+		return [withHint(kit, fit(`${INDENT}${label("agents")}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.muted(String(agents.length))}${paint.dim(" · ")}${each.join(paint.dim(" · "))}`, width), width)];
 	}
 	const max = size === "full" ? agents.length : MAX_AGENTS;
 	const lines = agents.slice(0, max).map((a, i) => {
@@ -146,7 +146,7 @@ function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, widt
 			a.tokens !== undefined ? `${compactTokens(a.tokens)} tok` : "",
 		].filter(Boolean);
 		const tail = facts.length > 0 ? paint.dim(` · ${facts.join(" · ")}`) : "";
-		const head = `${i === 0 ? `${INDENT}${label("agents")}` : pad}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.text(who)}`;
+		const head = `${i === 0 ? `${INDENT}${label("agents")}` : pad}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.muted(who)}`;
 		if (!a.goal) return fit(`${head}${tail}`, width);
 		// The goal gives way first, so the time and tokens stay visible.
 		const room = width - visibleWidth(head) - visibleWidth(tail) - 3;
@@ -189,10 +189,10 @@ function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string
 	if (size === "compact") {
 		// todos    ━━━━━── 3/9 · ● What is in progress
 		const now = view.active[0] ?? view.next[0];
-		if (now) lines[0] = fit(`${lines[0]}${paint.dim(" · ")}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.text(now.subject)}`, width);
+		if (now) lines[0] = fit(`${lines[0]}${paint.dim(" · ")}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(now.subject)}`, width);
 		return lines;
 	}
-	for (const t of view.active) lines.push(fit(`${pad}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.text(t.subject)}`, width));
+	for (const t of view.active) lines.push(fit(`${pad}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(t.subject)}`, width));
 	for (const t of view.next) lines.push(fit(`${pad}${paint.dim(icons.todoPending)}${gap(icons.todoPending)}${paint.muted(t.subject)}`, width));
 	if (view.more > 0) lines.push(`${pad}${paint.dim(`+${view.more} more`)}`);
 	return lines;
@@ -226,14 +226,14 @@ function taskItem(kit: Kit, task: BgTask, now: number): string {
 		if (task.status === "running") {
 			const port = servicePort(task);
 			const portText = port !== undefined && !name.includes(String(port)) ? ` ${paint.accent(`:${port}`)}` : "";
-			return `${paint.success(icons.todoActive)}${gap(icons.todoActive)}${paint.text(name)}${portText}`;
+			return `${paint.success(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(name)}${portText}`;
 		}
 		const exit = task.exitCode !== undefined && task.exitCode !== null ? ` · exit ${task.exitCode}` : "";
 		return `${paint.error(icons.failed)}${gap(icons.failed)}${paint.text(name)} ${paint.error(`crashed${exit}`)}`;
 	}
 	switch (task.status) {
 		case "running":
-			return `${paint.accent(icons.running)}${gap(icons.running)}${kindIcon}${paint.text(name)} ${paint.muted(formatClock(now - task.startTime))}`;
+			return `${paint.accent(icons.running)}${gap(icons.running)}${kindIcon}${paint.muted(name)} ${paint.dim(formatClock(now - task.startTime))}`;
 		case "completed":
 			return `${paint.success(icons.done)}${gap(icons.done)}${kindIcon}${paint.muted(name)} ${paint.dim(took(task))}`;
 		case "failed": {

@@ -26,12 +26,12 @@ test("status: running, done with time and size, failed", () => {
 
 test("the row puts the status on the right edge and cuts the summary to fit", () => {
 	const row = toolRow(kit, "bash", "x".repeat(200), "✓ 0.3s", 60);
-	assert.equal(visibleWidth(row), 60);
+	assert.equal(visibleWidth(row), 59, "one cell free on the right, like the text margin (pi's scrollbar sits there)");
 	assert.ok(plain(row).endsWith("✓ 0.3s"));
 	assert.match(plain(row), /bash +x+…/);
 	const short = plain(toolRow(kit, "read", "a.ts", "✓ 3 lines", 40));
 	assert.match(short, /^.+read +a\.ts +✓ 3 lines$/);
-	assert.equal(visibleWidth(short), 40);
+	assert.equal(visibleWidth(short), 39);
 });
 
 test("lines of text in a tool result", () => {
@@ -145,4 +145,11 @@ test("a restored row with a result is done, not running (it never started in thi
 	});
 	assert.equal(rowStatus({ executionStarted: true, isPartial: true, isError: false, durationMs: undefined }, { hasResult: false }).isPartial, true, "streaming: running");
 	assert.equal(rowStatus({ executionStarted: false, isPartial: false, isError: false, durationMs: undefined }, { hasResult: false }).isPartial, true, "no result yet: running");
+});
+
+test("a tool row stays quiet: the command is muted and the tool name dim, never the bright text colour", () => {
+	const row = toolRow(kit, "bash", "rg -n tau src", "✓", 60);
+	assert.ok(row.includes(kit.paint.muted("rg -n tau src")), "summary in the muted grey");
+	assert.ok(row.includes(kit.paint.dim("bash  ")), "tool name in the dim grey");
+	assert.ok(!row.includes(kit.paint.text("rg -n tau src")), "not the answer's text colour");
 });

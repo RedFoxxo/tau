@@ -97,7 +97,7 @@ export class TauFooter {
 		const place: Segment[] = [];
 		if (f.cwd && state.cwd) {
 			const path = shortenPath(state.cwd, this.deps.home, Math.max(MIN_PATH, Math.floor(width / 3)));
-			place.push(seg(`${kit.icons.cwd}${kit.gap(kit.icons.cwd)}${path}`, 2, kit.fx ? paint.text : paint.muted));
+			place.push(seg(`${kit.icons.cwd}${kit.gap(kit.icons.cwd)}${path}`, 2, paint.muted));
 		}
 		if (f.branch && branch) place.push(seg(`${kit.icons.branch}${kit.gap(kit.icons.branch)}${branch}`, 4, kit.fx ? paint.secondary : paint.accent));
 		if (f.session && state.sessionName) place.push(seg(state.sessionName, 7, paint.dim));
