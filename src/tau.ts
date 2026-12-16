@@ -17,7 +17,7 @@ import type { Measure } from "./core/layout.ts";
 import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
-import { BgTasksClient } from "./integrations/bgtasks.ts";
+import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent } from "./integrations/memory.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
 import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
@@ -290,7 +290,7 @@ export default function tau(pi: ExtensionAPI) {
 	const busy = () => state.runStartedAt !== null || state.compactingSince !== null;
 	const tickInterval = (): number | undefined => {
 		if (busy()) return config.footer.timer && themeOf ? getKit(themeOf(), config.preset, config.icons).spinner.intervalMs : TICK_MS;
-		if (state.recap.tasks > 0) return TICK_MS; // running tasks show their elapsed time
+		if (state.recap.jobs > 0) return TICK_MS; // running jobs show their elapsed time
 		if (config.footer.cacheTimer && cacheState(state.cacheClock, Date.now())?.kind === "warm") return TICK_MS;
 		return undefined;
 	};
@@ -348,7 +348,9 @@ export default function tau(pi: ExtensionAPI) {
 		}
 		if (isTui(ctx) && !bgTasks) {
 			bgTasks = new BgTasksClient(pi.events, () => {
-				state.recap = { ...state.recap, tasks: bgTasks?.counts?.running ?? 0 };
+				const running = (bgTasks?.tasks ?? []).filter((t) => t.status === "running");
+				const services = running.filter(isService).length;
+				state.recap = { ...state.recap, services, jobs: running.length - services };
 				state.bump();
 				syncTicker();
 			});

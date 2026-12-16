@@ -33,7 +33,8 @@ export class LiveState {
 	/** performance.now() when the current run started, or null when idle. */
 	runStartedAt: number | null = null;
 	/** Running background work, for the footer recap. */
-	recap: { readonly tasks: number; readonly agents: number } = { tasks: 0, agents: 0 };
+	/** jobs: builds, tests…; services: dev servers (see isService); agents: background agents. */
+	recap: { readonly jobs: number; readonly services: number; readonly agents: number } = { jobs: 0, services: 0, agents: 0 };
 	/** rpiv-todo's current list, if any. */
 	todos: readonly Todo[] | undefined;
 	/** Date.now() when every todo became done; 0 when the list was already done in the saved session. */

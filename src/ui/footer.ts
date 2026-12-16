@@ -157,7 +157,8 @@ function recapSegments(kit: Kit, recap: LiveState["recap"]): Segment[] {
 	const out: Segment[] = [];
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 	if (recap.agents > 0) out.push(seg(`${icons.agent}${gap(icons.agent)}${plural(recap.agents, "agent")}`, 5, paint.muted));
-	if (recap.tasks > 0) out.push(seg(`${icons.running}${gap(icons.running)}${plural(recap.tasks, "task")}`, 5, paint.muted));
+	if (recap.jobs > 0) out.push(seg(`${icons.running}${gap(icons.running)}${plural(recap.jobs, "job")}`, 5, paint.muted));
+	if (recap.services > 0) out.push(seg(`${icons.todoActive}${gap(icons.todoActive)}${plural(recap.services, "server")}`, 5, paint.muted));
 	return out;
 }
 

@@ -159,7 +159,10 @@ test("context shows once: not in the box border by default", () => {
 
 test("the footer recaps running background work next to the status", () => {
 	const state = liveState();
-	state.recap = { tasks: 2, agents: 1 };
+	state.recap = { jobs: 2, services: 1, agents: 1 };
 	const [, row2] = footerFor(state).render(170).map(plain);
-	assert.match(row2!, new RegExp(`^ ${DOT}  Ready · \\S  1 agent · \\S 2 tasks +[𜴳🯦┃]+`, "u"));
+	assert.match(row2!, new RegExp(`^ ${DOT}  Ready · \\S  1 agent · \\S 2 jobs · \\S 1 server +[𜴳🯦┃]+`, "u"));
+	state.recap = { jobs: 0, services: 2, agents: 0 };
+	state.bump();
+	assert.match(footerFor(state).render(170).map(plain)[1]!, /Ready · \S 2 servers +/u, "servers only");
 });
