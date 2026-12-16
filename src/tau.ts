@@ -26,7 +26,7 @@ import { TauFooter } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
 import { MemoryEntry } from "./ui/memory.ts";
 import { styleMarkdown, userHeader, type MarkdownStyle } from "./ui/markdown.ts";
-import { compactToolRenderer } from "./ui/tools.ts";
+import { compactToolRenderer, ToolGroups } from "./ui/tools.ts";
 import { clockTime, TURN_END_ENTRY, TURN_ENTRY, turnDurations, TurnHeaderComponent, type TurnData } from "./ui/turns.ts";
 import { openSettings } from "./ui/settings.ts";
 import { LiveState } from "./ui/state.ts";
@@ -330,6 +330,11 @@ export default function tau(pi: ExtensionAPI) {
 
 	pi.on("session_start", (_event, ctx) => {
 		turnTimes = turnDurations(ctx.sessionManager.getEntries());
+		toolGroups.clear();
+		for (const entry of ctx.sessionManager.getBranch()) {
+			const m = (entry as { type?: string; message?: { role?: string; content?: Array<{ type?: string; id?: string }> } }).message;
+			if ((entry as { type?: string }).type === "message" && m?.role === "assistant") toolGroups.addMessage(m.content);
+		}
 		turnAt = undefined;
 		const loaded = loadConfig(configPath);
 		config = loaded.config;
@@ -389,6 +394,7 @@ export default function tau(pi: ExtensionAPI) {
 	pi.on("message_end", (event, ctx) => {
 		const message = event.message as AssistantLike;
 		if (message.role !== "assistant") return;
+		toolGroups.addMessage((event.message as { content?: Array<{ type?: string; id?: string }> }).content);
 		tracker.messageEnd(performance.now(), message.usage?.output ?? 0);
 		state.ledger.add(message.usage);
 		state.cacheClock = nextCacheClock(state.cacheClock, message.usage, Date.now(), longRetention());
@@ -491,6 +497,8 @@ export default function tau(pi: ExtensionAPI) {
 	/** Run start (Date.now) of the answer in progress, and finished answers' durations. */
 	let turnAt: number | undefined;
 	let turnHeaderSaved = false;
+	/** Which tool calls sit side by side, so their rows can be drawn together. */
+	const toolGroups = new ToolGroups();
 	let turnTimes = new Map<number, number>();
 	pi.registerEntryRenderer(TURN_ENTRY, (entry, _options, theme) => {
 		const data = entry.data as TurnData | undefined;
@@ -535,7 +543,7 @@ export default function tau(pi: ExtensionAPI) {
 		{ messageTypes: ["user", "assistant"] },
 	);
 
-	pi.registerToolRenderer(compactToolRenderer((theme) => getKit(theme, config.preset, config.icons), home, () => config.enabled));
+	pi.registerToolRenderer(compactToolRenderer((theme) => getKit(theme, config.preset, config.icons), home, () => config.enabled, toolGroups));
 
 	pi.registerCommand("tau", {
 		description: "Tau interface: settings, on/off, preset, perf",

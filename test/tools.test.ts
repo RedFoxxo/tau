@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { getKit } from "../src/ui/design.ts";
-import { resultLineCount, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
+import { resultLineCount, ToolGroups, toolRow, toolStatus, toolSummary } from "../src/ui/tools.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -38,4 +38,33 @@ test("lines of text in a tool result", () => {
 	assert.equal(resultLineCount({ content: [{ type: "text", text: "a\nb\nc\n" }] }), 3);
 	assert.equal(resultLineCount({ content: [{ type: "image" }] }), undefined);
 	assert.equal(resultLineCount(undefined), undefined);
+});
+
+test("grouped rows: the first collapsed row draws the run, the others draw nothing", () => {
+	const groups = new ToolGroups();
+	groups.addMessage([{ type: "text" }, { type: "toolCall", id: "a" }, { type: "toolCall", id: "b" }, { type: "toolCall", id: "c" }]);
+	const expanded = new Set<string>();
+	for (const id of ["a", "b", "c"]) groups.register(id, { line: () => `row ${id}`, expanded: () => expanded.has(id) });
+	assert.deepEqual(groups.linesFor("a", 80), ["row a", "row b", "row c"]);
+	assert.deepEqual(groups.linesFor("b", 80), []);
+	assert.deepEqual(groups.linesFor("c", 80), []);
+	expanded.add("b");
+	assert.deepEqual(groups.linesFor("a", 80), ["row a"], "an expanded row breaks the run");
+	assert.deepEqual(groups.linesFor("b", 80), ["row b"], "and draws itself, above its output");
+	assert.deepEqual(groups.linesFor("c", 80), ["row c"], "the next run starts after it");
+});
+
+test("rows outside any known message draw themselves", () => {
+	const groups = new ToolGroups();
+	groups.register("x", { line: () => "row x", expanded: () => false });
+	assert.deepEqual(groups.linesFor("x", 80), ["row x"]);
+	assert.deepEqual(groups.linesFor("unknown", 80), []);
+});
+
+test("only side-by-side tool calls form a group", () => {
+	const groups = new ToolGroups();
+	groups.addMessage([{ type: "toolCall", id: "a" }, { type: "text" }, { type: "toolCall", id: "b" }]);
+	for (const id of ["a", "b"]) groups.register(id, { line: () => `row ${id}`, expanded: () => false });
+	assert.deepEqual(groups.linesFor("a", 80), ["row a"]);
+	assert.deepEqual(groups.linesFor("b", 80), ["row b"]);
 });

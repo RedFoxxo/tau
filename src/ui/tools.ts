@@ -103,30 +103,88 @@ interface RowState {
 	lines?: number;
 }
 
-/** The call line; reads the status at render time, so it follows the tool's progress. */
-class ToolRowComponent implements Component {
-	private readonly kit: () => Kit;
-	private readonly name: string;
-	private readonly summary: string;
-	private readonly status: () => StatusInput;
+// ---- Grouping ----------------------------------------------------------------
+// pi puts an empty line above every tool row. To keep the rows of one answer
+// together, the first row of a run of collapsed, side-by-side tool calls draws
+// the whole run and the others draw nothing (pi skips empty rows entirely). An
+// expanded row breaks the run and draws itself, right above its output.
 
-	constructor(kit: () => Kit, name: string, summary: string, status: () => StatusInput) {
-		this.kit = kit;
-		this.name = name;
-		this.summary = summary;
-		this.status = status;
+export interface RowView {
+	readonly line: (width: number) => string;
+	readonly expanded: () => boolean;
+}
+
+export class ToolGroups {
+	/** Each tool call's group: the side-by-side calls of one assistant message, in order. */
+	private readonly groupOf = new Map<string, readonly string[]>();
+	private readonly rows = new Map<string, RowView>();
+
+	/** Learns the groups from an assistant message's content. */
+	addMessage(content: ReadonlyArray<{ type?: string; id?: string }> | undefined): void {
+		let run: string[] = [];
+		const flush = () => {
+			if (run.length > 1) for (const id of run) this.groupOf.set(id, run);
+			run = [];
+		};
+		for (const part of content ?? []) {
+			if (part?.type === "toolCall" && typeof part.id === "string") run.push(part.id);
+			else flush();
+		}
+		flush();
+	}
+
+	register(id: string, view: RowView): void {
+		this.rows.set(id, view);
+	}
+
+	clear(): void {
+		this.groupOf.clear();
+		this.rows.clear();
+	}
+
+	/** The lines the row `id` draws: its run when it leads one, nothing when another row draws it. */
+	linesFor(id: string, width: number): string[] {
+		const own = this.rows.get(id);
+		if (!own) return [];
+		const group = this.groupOf.get(id);
+		if (!group || own.expanded()) return [own.line(width)];
+		const at = group.indexOf(id);
+		const previous = at > 0 ? this.rows.get(group[at - 1]!) : undefined;
+		if (previous && !previous.expanded()) return []; // drawn by the row above
+		const out: string[] = [];
+		for (let i = at; i < group.length; i++) {
+			const row = this.rows.get(group[i]!);
+			if (!row || row.expanded()) break;
+			out.push(row.line(width));
+		}
+		return out;
+	}
+}
+
+/** The call line(s) of one tool row, as decided by the groups at render time. */
+class ToolRowComponent implements Component {
+	private readonly groups: ToolGroups;
+	private readonly id: string;
+
+	constructor(groups: ToolGroups, id: string) {
+		this.groups = groups;
+		this.id = id;
 	}
 
 	render(width: number): string[] {
-		const kit = this.kit();
-		return [toolRow(kit, this.name, this.summary, toolStatus(kit, this.status()), width)];
+		return this.groups.linesFor(this.id, width);
 	}
 
 	invalidate(): void {}
 }
 
 /** Replaces the shell of every tool row; keeps each tool's own output renderer for the expanded view. */
-export function compactToolRenderer(kitFor: (theme: Theme) => Kit, home: string | undefined, enabled: () => boolean): ToolRendererResolver {
+export function compactToolRenderer(
+	kitFor: (theme: Theme) => Kit,
+	home: string | undefined,
+	enabled: () => boolean,
+	groups: ToolGroups,
+): ToolRendererResolver {
 	return (toolName, next) => {
 		const base: ToolRenderers | undefined = next();
 		if (!enabled()) return base;
@@ -134,12 +192,16 @@ export function compactToolRenderer(kitFor: (theme: Theme) => Kit, home: string 
 			renderShell: "self",
 			renderCall: (args, theme, context) => {
 				const state = context.state as RowState;
-				return new ToolRowComponent(() => kitFor(theme), toolName, toolSummary(toolName, args as Args, context.cwd, home), () => ({
-					isPartial: !context.executionStarted || context.isPartial,
-					isError: context.isError,
-					durationMs: context.durationMs,
-					lines: state.lines,
-				}));
+				const summary = toolSummary(toolName, args as Args, context.cwd, home);
+				groups.register(context.toolCallId, {
+					line: (width) => {
+						const kit = kitFor(theme);
+						const status = { isPartial: !context.executionStarted || context.isPartial, isError: context.isError, durationMs: context.durationMs, lines: state.lines };
+						return toolRow(kit, toolName, summary, toolStatus(kit, status), width);
+					},
+					expanded: () => context.expanded,
+				});
+				return new ToolRowComponent(groups, context.toolCallId);
 			},
 			renderResult: (result, options, theme, context) => {
 				(context.state as RowState).lines = resultLineCount(result as never);
