@@ -83,24 +83,9 @@ export function styleMarkdown(markdown: string, width: number, style: MarkdownSt
 	return out.join("\n");
 }
 
-/** A first line that renders as plain text: no list, heading, quote, code, table, HTML or rule. */
-const PLAIN_START = /^\s*(?:[-*+]\s|\d+[.)]\s|#|>|```|~~~|\||<|$|(?:[-=_*]\s*){3,}$)/;
-
-/**
- * "you · 13:31" in pi's user block. pi's padding rows above and below can't be
- * changed, so the label saves a line where it can: at the right edge of a
- * short, plain first line. Otherwise it gets a line of its own above the text.
- */
-export function userHeader(markdown: string, time: string, style: MarkdownStyle, width: number): string {
+/** "you · 13:31" on its own line at the top of pi's user block, with an empty line under it like Claude's header. */
+export function userHeader(markdown: string, time: string, style: MarkdownStyle, _width?: number): string {
 	const label = `${style.accent(style.icons.user)}${style.gap(style.icons.user)}${style.accent("you")}${style.dim(` · ${time}`)}`;
-	const [first = "", ...rest] = markdown.split("\n");
-	// Measured on the raw Markdown, which is never narrower than what pi draws, so the label always fits.
-	const room = width - visibleWidth(first) - visibleWidth(label);
-	if (!PLAIN_START.test(first) && room >= 2) {
-		// Non-breaking spaces: Markdown would collapse ordinary ones.
-		return [`${first.trimEnd()}${"\u00a0".repeat(room + (first.length - first.trimEnd().length))}${label}`, ...rest].join("\n");
-	}
-	// Its own paragraph, so pi puts one empty line under it, like under Claude's header.
 	return `${label}\n\n${markdown}`;
 }
 

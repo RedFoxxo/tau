@@ -71,15 +71,10 @@ test("short inline code becomes a chip; code with Markdown characters is left al
 	assert.match(out, /`a\*b`/);
 });
 
-test("a short first line carries 'you · time' at its right edge; otherwise the header gets its own line", () => {
-	const short = userHeader("hi!", "13:31", style, 40);
-	assert.equal(short.split("\n").length, 1, "no extra line");
-	assert.match(plain(short).replaceAll("\u00a0", " "), /^hi! +u {2}you · 13:31$/);
-	assert.equal(visibleWidth(short), 40);
-	assert.match(plain(userHeader("x".repeat(39), "13:31", style, 40)), /^u {2}you · 13:31\n\nx{39}$/, "too long: header line, an empty line under it like Claude's");
-	assert.match(plain(userHeader("- item", "13:31", style, 40)), /^u {2}you · 13:31\n\n- item$/, "a list keeps its first line clean");
-	assert.match(plain(userHeader("hi!\nmore", "13:31", style, 40)), /you · 13:31\nmore$/, "only the first line changes");
-	assert.match(plain(userHeader("---\nx", "13:31", style, 40)), /13:31\n\n---/, "a rule line can't turn the header into a heading");
+test("'you · time' always sits on its own line at the top, with an empty line under it", () => {
+	for (const text of ["hi!", "x".repeat(39), "- item", "hi!\nmore", "---\nx"]) {
+		assert.equal(plain(userHeader(text, "13:31", style, 40)), `u  you · 13:31\n\n${text}`, text);
+	}
 });
 
 test("a code block always has an empty line above and below, even when the text runs straight into it", () => {
