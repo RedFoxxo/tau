@@ -85,6 +85,8 @@ export default function tau(pi: ExtensionAPI) {
 		updateCompactionPoint(ctx);
 	};
 
+	/** Real context minus the memory estimate at the session's first known size: system prompt, tools. */
+	let contextOverhead: number | undefined;
 	/** Per message, pi's token estimate (messages never change, so it is computed once). */
 	const estimates = new WeakMap<object, number>();
 	const estimateOnce = (message: unknown) => {
@@ -103,14 +105,19 @@ export default function tau(pi: ExtensionAPI) {
 	 */
 	const updateCompactionPoint = (ctx: ExtensionContext) => {
 		const loaded = memoryLoaded();
+		const estimate = loaded ? memoryEstimate(ctx.sessionManager.getBranch(), estimateOnce) : undefined;
+		const real = state.context?.tokens ?? null;
+		// The fixed part is measured once per session, at the first answer with a known size.
+		if (contextOverhead === undefined && real && estimate !== undefined) contextOverhead = Math.max(0, real - estimate);
 		state.compactionAt = compactionPoint({
 			window: ctx.model?.contextWindow ?? 0,
 			provider: ctx.model?.provider,
 			modelId: ctx.model?.id,
 			settings: pi.getSettings(),
 			memoryLoaded: loaded,
-			realTokens: state.context?.tokens ?? null,
-			...(loaded ? { memoryEstimate: memoryEstimate(ctx.sessionManager.getBranch(), estimateOnce) } : {}),
+			realTokens: real,
+			...(estimate !== undefined ? { memoryEstimate: estimate } : {}),
+			...(contextOverhead !== undefined ? { overhead: contextOverhead } : {}),
 		})?.tokens;
 	};
 
@@ -364,6 +371,7 @@ export default function tau(pi: ExtensionAPI) {
 
 	pi.on("session_start", (_event, ctx) => {
 		turnTimes = turnDurations(ctx.sessionManager.getEntries());
+		contextOverhead = undefined;
 		if (isTui(ctx)) startUsagePolling(ctx);
 		toolGroups.clear();
 		for (const entry of ctx.sessionManager.getBranch()) {

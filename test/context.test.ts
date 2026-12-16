@@ -41,16 +41,20 @@ test("barCells fills with half-cell precision and places the marker", () => {
 	assert.deepEqual(barCells(0, 5, 98, 2), ["empty", "empty", "marker", "empty", "empty"]);
 });
 
-test("the memory threshold is measured on its own estimate; the marker converts it to real tokens", () => {
+test("the memory threshold is converted to real tokens: fixed part (prompt, tools) + factor × threshold", () => {
 	const base = { window: 1_000_000, provider: "anthropic", modelId: "claude", memoryLoaded: true };
-	const settings = { "observational-memory": { compactAfterTokensMode: "ratio" } }; // 68 % → 680k on its estimate
-	// Real context 699k while the extension estimates 398k: its 680k lies at ~1.19M real, so pi's point comes first.
-	assert.deepEqual(compactionPoint({ ...base, settings, realTokens: 699_000, memoryEstimate: 398_000 }), { tokens: 1_000_000 - 16_384, source: "pi" });
-	// When both measure alike, the memory threshold stays where it is.
-	assert.deepEqual(compactionPoint({ ...base, settings, realTokens: 400_000, memoryEstimate: 400_000 }), { tokens: 680_000, source: "memory" });
-	// Estimate half the real size: 300k on its scale is 600k real.
-	const early = { "observational-memory": { compactAfterTokensMode: "ratio", compactAfterTokensRatio: 0.3 } };
-	assert.deepEqual(compactionPoint({ ...base, settings: early, realTokens: 500_000, memoryEstimate: 250_000 }), { tokens: 600_000, source: "memory" });
+	const settings = { "observational-memory": { compactAfterTokensMode: "ratio", compactAfterTokensRatio: 0.35 } }; // 350k on its estimate
+	// No answer yet: nothing to convert with, the raw threshold.
+	assert.deepEqual(compactionPoint({ ...base, settings }), { tokens: 350_000, source: "memory" });
+	// Young session: real 40k, estimate 5k, fixed part 35k measured at the first answer → 35k + 1 × 350k.
+	assert.deepEqual(compactionPoint({ ...base, settings, realTokens: 40_000, memoryEstimate: 5_000, overhead: 35_000 }), { tokens: 385_000, source: "memory" });
+	// Long session: real 699k, estimate 398k, fixed part 30k → factor (699k − 30k) / 398k ≈ 1.68 → about 618k.
+	const long = compactionPoint({ ...base, settings, realTokens: 699_000, memoryEstimate: 398_000, overhead: 30_000 });
+	assert.equal(long?.source, "memory");
+	assert.ok(Math.abs(long!.tokens - 618_000) < 2_000, String(long?.tokens));
+	// Converted beyond pi's own point: pi's point comes first.
+	const late = { "observational-memory": { compactAfterTokensMode: "ratio" } }; // 68 %
+	assert.deepEqual(compactionPoint({ ...base, settings: late, realTokens: 699_000, memoryEstimate: 398_000, overhead: 30_000 }), { tokens: 1_000_000 - 16_384, source: "pi" });
 });
 
 test("memory estimate: pi's own estimate of each conversation message since the last compaction", () => {

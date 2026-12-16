@@ -12,6 +12,8 @@ export interface CompactionInputs {
 	readonly realTokens?: number | null;
 	/** pi-observational-memory's own estimate of the same conversation (see memoryEstimate). */
 	readonly memoryEstimate?: number;
+	/** The fixed part of the real count the estimate never sees (system prompt, tools), measured at the session's first answer. */
+	readonly overhead?: number;
 }
 
 export interface CompactionPoint {
@@ -49,9 +51,16 @@ export function compactionPoint(input: CompactionInputs): CompactionPoint | unde
 		// It compares its threshold with its own, smaller estimate of the conversation (messages
 		// only, ~chars/4), not with pi's real count. Convert it, or the marker promises a
 		// compaction that comes much later; beyond the window it never comes first.
+		// real ≈ fixed part + factor × estimate: the fixed part (system prompt, tools) is
+		// measured at the first answer, the factor (tokenizer drift) from the current numbers.
 		const real = input.realTokens ?? undefined;
 		const estimate = input.memoryEstimate;
-		const scaled = real && estimate && estimate > 0 ? Math.round((tokens * real) / estimate) : tokens;
+		let scaled = tokens;
+		if (real && estimate && estimate > 0) {
+			const overhead = Math.max(0, Math.min(input.overhead ?? 0, real));
+			const factor = Math.max(1, (real - overhead) / estimate);
+			scaled = Math.round(overhead + factor * tokens);
+		}
 		if (scaled < window) candidates.push({ tokens: scaled, source: "memory" });
 	}
 
