@@ -6,6 +6,8 @@ import { dirname } from "node:path";
 export const PRESETS = ["nova", "calm", "bold", "mono"] as const;
 export const ICON_SETS = ["nerd", "unicode", "ascii"] as const;
 export const HEADERS = ["tau", "pi", "none"] as const;
+/** How much the dock above the editor shows: one line per section, a few lines, or everything. */
+export const DOCK_SIZES = ["compact", "normal", "full"] as const;
 export const FOOTER_SEGMENTS = [
 	"cwd",
 	"branch",
@@ -24,6 +26,7 @@ export const FOOTER_SEGMENTS = [
 export type Preset = (typeof PRESETS)[number];
 export type IconSet = (typeof ICON_SETS)[number];
 export type HeaderMode = (typeof HEADERS)[number];
+export type DockSize = (typeof DOCK_SIZES)[number];
 export type FooterSegment = (typeof FOOTER_SEGMENTS)[number];
 
 export interface TauConfig {
@@ -31,6 +34,8 @@ export interface TauConfig {
 	preset: Preset;
 	icons: IconSet;
 	header: HeaderMode;
+	/** Agents, todos and tasks in the dock: compact, normal or full (Alt+V cycles). */
+	dockSize: DockSize;
 	footer: Record<FooterSegment, boolean>;
 	editor: {
 		/** Show the model and thinking level (or bash mode) in the editor's top border. */
@@ -50,6 +55,7 @@ export function defaultConfig(): TauConfig {
 		preset: "nova",
 		icons: "nerd",
 		header: "tau",
+		dockSize: "normal",
 		footer: {
 			cwd: true,
 			branch: true,
@@ -83,6 +89,7 @@ export function parseConfig(raw: unknown): { config: TauConfig; warnings: string
 	config.preset = pickEnum(raw, "preset", PRESETS, config.preset, warnings);
 	config.icons = pickEnum(raw, "icons", ICON_SETS, config.icons, warnings);
 	config.header = pickEnum(raw, "header", HEADERS, config.header, warnings);
+	config.dockSize = pickEnum(raw, "dockSize", DOCK_SIZES, config.dockSize, warnings);
 
 	if (isRecord(raw.footer)) {
 		for (const key of FOOTER_SEGMENTS) {
@@ -118,6 +125,7 @@ export function applySetting(config: TauConfig, id: string, value: string): TauC
 	else if (id === "preset" && (PRESETS as readonly string[]).includes(value)) next.preset = value as TauConfig["preset"];
 	else if (id === "icons" && (ICON_SETS as readonly string[]).includes(value)) next.icons = value as TauConfig["icons"];
 	else if (id === "header" && (HEADERS as readonly string[]).includes(value)) next.header = value as TauConfig["header"];
+	else if (id === "dockSize" && (DOCK_SIZES as readonly string[]).includes(value)) next.dockSize = value as DockSize;
 	else if (id === "editor.modeLabel") next.editor.modeLabel = on;
 	else if (id === "editor.spinnerInBorder") next.editor.spinnerInBorder = on;
 	else if (id === "editor.contextBar") next.editor.contextBar = on;
@@ -127,6 +135,11 @@ export function applySetting(config: TauConfig, id: string, value: string): TauC
 		if ((FOOTER_SEGMENTS as readonly string[]).includes(key)) next.footer[key] = on;
 	}
 	return next;
+}
+
+/** The next dock size for Alt+V: compact → normal → full → compact. */
+export function nextDockSize(size: DockSize): DockSize {
+	return DOCK_SIZES[(DOCK_SIZES.indexOf(size) + 1) % DOCK_SIZES.length]!;
 }
 
 export function loadConfig(path: string): { config: TauConfig; warnings: string[] } {

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { applySetting, defaultConfig, diffFromDefaults, loadConfig, parseConfig, saveConfig } from "../src/core/config.ts";
+import { applySetting, defaultConfig, diffFromDefaults, loadConfig, nextDockSize, parseConfig, saveConfig } from "../src/core/config.ts";
 
 test("missing config gives defaults without warnings", () => {
 	const { config, warnings } = parseConfig(undefined);
@@ -61,4 +61,21 @@ test("saves only values that differ from the defaults", () => {
 	saveConfig(path, changed);
 	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { preset: "calm", footer: { cost: false } });
 	assert.deepEqual(loadConfig(path).config, changed);
+});
+
+test("dock size: normal by default, saved when changed, invalid values warned", () => {
+	assert.equal(defaultConfig().dockSize, "normal");
+	assert.equal(applySetting(defaultConfig(), "dockSize", "compact").dockSize, "compact");
+	assert.equal(applySetting(defaultConfig(), "dockSize", "huge").dockSize, "normal");
+	assert.deepEqual(diffFromDefaults(applySetting(defaultConfig(), "dockSize", "full")), { dockSize: "full" });
+	const parsed = parseConfig({ dockSize: "tiny" });
+	assert.equal(parsed.config.dockSize, "normal");
+	assert.ok(parsed.warnings.some((w) => /dockSize/.test(w)));
+	assert.equal(parseConfig({ dockSize: "compact" }).config.dockSize, "compact");
+});
+
+test("next dock size cycles compact → normal → full → compact", () => {
+	assert.equal(nextDockSize("compact"), "normal");
+	assert.equal(nextDockSize("normal"), "full");
+	assert.equal(nextDockSize("full"), "compact");
 });

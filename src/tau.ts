@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { getAgentDir, highlightCode, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
-import { applySetting, defaultConfig, loadConfig, saveConfig, type TauConfig } from "./core/config.ts";
+import { applySetting, defaultConfig, loadConfig, nextDockSize, saveConfig, type TauConfig } from "./core/config.ts";
 import { type CacheClock, cacheState, nextCacheClock } from "./core/cache.ts";
 import { compactionPoint } from "./core/context.ts";
 import { buildInventory } from "./core/inventory.ts";
@@ -648,6 +648,26 @@ export default function tau(pi: ExtensionAPI) {
 		if (usageTimer) clearInterval(usageTimer);
 		usageTimer = undefined;
 	};
+
+	// Alt+V: how much the dock shows (compact / normal / full), remembered in tau.json.
+	pi.registerShortcut("alt+v", {
+		description: "Tau: dock size (compact / normal / full)",
+		handler: async (ctx) => {
+			if (!config.enabled) return;
+			const size = nextDockSize(config.dockSize);
+			applyConfig(applySetting(config, "dockSize", size), ctx);
+			ctx.ui.notify(`Dock: ${size}`, "info");
+			state.bump();
+		},
+	});
+
+	// Alt+A: what each subagent is doing, in pi-subagents' live inspector.
+	pi.registerShortcut("alt+a", {
+		description: "Tau: open the live agent inspector (/subagents-fleet)",
+		handler: async () => {
+			pi.sendUserMessage("/subagents-fleet", { expandPromptTemplates: true });
+		},
+	});
 
 	pi.registerCommand("tau", {
 		description: "Tau interface: settings, on/off, preset, perf",

@@ -16,7 +16,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { TauConfig } from "../core/config.ts";
+import type { DockSize, TauConfig } from "../core/config.ts";
 import { formatClock, formatDuration } from "../core/format.ts";
 import { isService, servicePort, type BgTask } from "../integrations/bgtasks.ts";
 import type { RunningAgent } from "../integrations/subagents.ts";
@@ -77,26 +77,28 @@ export class TauDock {
 		const taskKey = shown.map((t) => `${t.id}:${t.status}:${t.status === "running" ? Math.floor((now - t.startTime) / 1_000) : ""}`).join(",");
 		const todos = this.deps.todos();
 		const todoKey = todos ? todos.map((t) => `${t.id}${t.status}${t.subject}`).join("\u0002") : "";
-		const view = todos ? todoView(todos) : undefined;
+		const size = config.dockSize;
+		const view = todos ? todoView(todos, size === "full" ? Number.POSITIVE_INFINITY : 3) : undefined;
 		const todosShown = view !== undefined && this.todosStillShown(view, todoKey, now);
 		const agents = this.deps.agents?.() ?? [];
 		// Running agents tick once a second like tasks.
 		const agentKey = agents.map((a) => `${a.key}:${a.goal ?? ""}:${a.tokens ?? ""}:${a.startedAt !== undefined ? Math.floor((now - a.startedAt) / 1_000) : ""}`).join(",");
-		const key = `${width}|${config.preset}|${config.icons}|${items.join("\u0001")}|${taskKey}|${todoKey}|${todosShown}|${agentKey}`;
+		const key = `${width}|${size}|${config.preset}|${config.icons}|${items.join("\u0001")}|${taskKey}|${todoKey}|${todosShown}|${agentKey}`;
 		if (key === this.cacheKey) return this.cached;
 		this.cacheKey = key;
 
 		const kit = getKit(this.theme, config.preset, config.icons);
 		const label = (name: string) => kit.paint.dim(name.padEnd(LABEL_WIDTH));
 		const blocks: string[][] = [];
-		if (view && todosShown) blocks.push(todoLines(kit, view, width, label));
-		if (agents.length > 0) blocks.push(agentLines(kit, agents, now, width, label));
+		if (view && todosShown) blocks.push(todoLines(kit, view, width, label, size));
+		if (agents.length > 0) blocks.push(agentLines(kit, agents, now, width, label, size));
 		const lines: string[] = [];
 		if (shown.length > 0) {
 			const row = shown.map((t) => taskItem(kit, t, now)).join(ITEM_GAP);
 			lines.push(fit(`${INDENT}${label("running")}${row}`, width));
 		}
-		for (const text of items) lines.push(fit(`${INDENT}${" ".repeat(LABEL_WIDTH)}${text}`, width));
+		if (size === "compact" && items.length > 0) lines.push(fit(`${INDENT}${" ".repeat(LABEL_WIDTH)}${items.join(kit.paint.dim(" · "))}`, width));
+		else for (const text of items) lines.push(fit(`${INDENT}${" ".repeat(LABEL_WIDTH)}${text}`, width));
 		if (lines.length > 0) blocks.push(lines);
 		// A blank line between blocks and below the dock; none above it, pi already leaves one.
 		this.cached = blocks.length > 0 ? [...blocks.flatMap((b, i) => (i > 0 ? ["", ...b] : b)), ""] : [];
@@ -128,10 +130,16 @@ const MAX_AGENTS = 4;
  *            ◆ researcher · Research subscription limits · 0:41 · 8k tok
  *            +2 more
  */
-function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, width: number, label: (name: string) => string): string[] {
+function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, width: number, label: (name: string) => string, size: DockSize): string[] {
 	const { paint, icons, gap } = kit;
 	const pad = INDENT + " ".repeat(LABEL_WIDTH);
-	const lines = agents.slice(0, MAX_AGENTS).map((a, i) => {
+	if (size === "compact") {
+		// agents   🤖 6 · scout 0:10 · worker 0:20 · scout 0:30 …
+		const each = agents.map((a) => `${paint.text(a.role ?? a.agent)}${a.startedAt !== undefined ? ` ${paint.dim(formatClock(Math.max(0, now - a.startedAt)))}` : ""}`);
+		return [fit(`${INDENT}${label("agents")}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.text(String(agents.length))}${paint.dim(" · ")}${each.join(paint.dim(" · "))}`, width)];
+	}
+	const max = size === "full" ? agents.length : MAX_AGENTS;
+	const lines = agents.slice(0, max).map((a, i) => {
 		const who = a.role ?? a.agent;
 		const facts = [
 			a.startedAt !== undefined ? formatClock(Math.max(0, now - a.startedAt)) : "",
@@ -145,7 +153,7 @@ function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, widt
 		const goal = room >= 8 ? (visibleWidth(a.goal) > room ? truncateToWidth(a.goal, room, "…") : a.goal) : "";
 		return fit(`${head}${goal ? `${paint.dim(" · ")}${paint.muted(goal)}` : ""}${tail}`, width);
 	});
-	if (agents.length > MAX_AGENTS) lines.push(`${pad}${paint.dim(`+${agents.length - MAX_AGENTS} more`)}`);
+	if (agents.length > max) lines.push(`${pad}${paint.dim(`+${agents.length - max} more`)}`);
 	return lines;
 }
 
@@ -160,13 +168,19 @@ const TODO_BAR = 20;
  *            ○ Todos in the dock                   next up
  *            +2 more
  */
-function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string) => string): string[] {
+function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string) => string, size: DockSize): string[] {
 	const { paint, icons, gap } = kit;
 	const pad = INDENT + " ".repeat(LABEL_WIDTH);
 	const bar = slimBar(kit, (view.done / view.total) * 100, TODO_BAR, "ok");
 	const lines = [fit(`${INDENT}${label("todos")}${bar.styled} ${paint.muted(`${view.done}/${view.total}`)}`, width)];
 	if (view.done === view.total) {
 		lines[0] += ` ${paint.success(icons.done)} ${paint.dim("all done")}`;
+		return lines;
+	}
+	if (size === "compact") {
+		// todos    ━━━━━── 3/9 · ● What is in progress
+		const now = view.active[0] ?? view.next[0];
+		if (now) lines[0] = fit(`${lines[0]}${paint.dim(" · ")}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.text(now.subject)}`, width);
 		return lines;
 	}
 	for (const t of view.active) lines.push(fit(`${pad}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.text(t.subject)}`, width));

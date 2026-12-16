@@ -158,3 +158,36 @@ test("agents: one line per running subagent with its goal, time and tokens", () 
 	for (const l of lines) assert.ok(visibleWidth(l) <= 90);
 	assert.deepEqual(new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => [], now: () => 1 }).render(90), [], "none running: no section");
 });
+
+const sized = (dockSize: "compact" | "normal" | "full", agents: unknown[], todos?: Todo[]) => {
+	const config = { ...defaultConfig(), dockSize };
+	return new TauDock(fakeTheme(), { config: () => config, statuses: () => new Map(), tasks: () => undefined, todos: () => todos, agents: () => agents as never, now: () => 1_000_000 })
+		.render(120)
+		.map(plain);
+};
+const sixAgents = Array.from({ length: 6 }, (_, i) => ({ key: String(i), agent: i % 2 ? "worker" : "scout", startedAt: 1_000_000 - (i + 1) * 10_000 }));
+const manyTodos: Todo[] = [
+	{ id: 1, subject: "Done one", status: "completed" },
+	{ id: 2, subject: "Now doing", status: "in_progress" },
+	...Array.from({ length: 6 }, (_, i): Todo => ({ id: i + 3, subject: `Later ${i + 1}`, status: "pending" })),
+];
+
+test("dock size normal: four agents and '+2 more'", () => {
+	const lines = sized("normal", sixAgents);
+	assert.equal(lines.filter((l) => /scout|worker/.test(l)).length, 4);
+	assert.ok(lines.some((l) => /\+2 more/.test(l)));
+});
+
+test("dock size full: every agent and every todo, no '+n more'", () => {
+	const lines = sized("full", sixAgents, manyTodos);
+	assert.equal(lines.filter((l) => /scout|worker/.test(l)).length, 6);
+	assert.equal(lines.filter((l) => /Later \d/.test(l)).length, 6);
+	assert.ok(!lines.some((l) => /more$/.test(l)));
+});
+
+test("dock size compact: one line per section", () => {
+	const lines = sized("compact", sixAgents, manyTodos).filter((l) => l.trim() !== "");
+	assert.equal(lines.length, 2, lines.join("\n"));
+	assert.match(lines[0]!, /todos .* 1\/8 · \S+ Now doing$/u);
+	assert.match(lines[1]!, /agents .*6 · scout 0:10 · worker 0:20 · scout 0:30/u);
+});

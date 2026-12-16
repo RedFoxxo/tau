@@ -23,6 +23,10 @@
 - Running subagents in the dock ("agents": role, goal, time, tokens), read from
   pi-subagents' event-bus RPC and refreshed on its change events; its own
   async widget and FleetView can be switched off.
+- Dock size: compact (one line per section), normal (a few lines and
+  "+n more") or full (everything), for agents, todos and tasks alike. Alt+V
+  cycles it, /tau sets it, and tau.json remembers it ("dockSize"). Alt+A opens
+  pi-subagents' live inspector (/subagents-fleet).
 - Claude subscription limits next to the cost: "5h 34% · 7d 61%", amber from
   80 %, red from 95 %, with the time to reset once nearly full. Read from each
   answer's anthropic-ratelimit-unified-* headers and from the usage endpoint

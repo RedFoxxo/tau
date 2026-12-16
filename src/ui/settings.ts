@@ -58,6 +58,13 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 			values: [ON, OFF],
 		},
 		{
+			id: "dockSize",
+			label: "Dock: size",
+			description: "Agents, todos and tasks above the editor: one line each, a few lines, or everything (Alt+V)",
+			currentValue: config.dockSize,
+			values: ["compact", "normal", "full"],
+		},
+		{
 			id: "editor.contextBar",
 			label: "Editor: context bar",
 			description: "Also draw the context bar into the box's bottom border",
