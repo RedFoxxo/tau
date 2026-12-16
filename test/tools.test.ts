@@ -19,7 +19,9 @@ test("a short summary of what each tool does", () => {
 
 test("status: running, done with time and size, failed", () => {
 	assert.equal(plain(toolStatus(kit, { isPartial: true, isError: false })), "running");
-	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: false, durationMs: 340, lines: 12 })), `${kit.icons.done} 0.3s · 12 lines`);
+	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: false, durationMs: 340, lines: 12 })), `${kit.icons.done} 340ms · 12 lines`);
+	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: false, durationMs: 3.4 })), `${kit.icons.done} 3ms`);
+	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: false, durationMs: 0.2 })), `${kit.icons.done} <1ms`);
 	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: true, durationMs: 1200 })), `${kit.icons.failed} 1.2s`);
 	assert.equal(plain(toolStatus(kit, { isPartial: false, isError: false, lines: 1 })), `${kit.icons.done} 1 line`);
 });

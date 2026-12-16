@@ -141,7 +141,10 @@ export function resultLineCount(result: { content?: ReadonlyArray<{ type: string
 }
 
 function seconds(ms: number): string {
-	return ms < 1_000 ? `${(ms / 1_000).toFixed(1)}s` : formatDuration(ms);
+	// Most tools finish in milliseconds; "0.0s" said nothing.
+	if (ms < 1) return "<1ms";
+	const rounded = Math.round(ms);
+	return rounded < 1_000 ? `${rounded}ms` : formatDuration(Math.max(ms, 1_000));
 }
 
 interface RowState {
