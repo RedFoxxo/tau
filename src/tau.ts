@@ -30,6 +30,7 @@ import { MemoryEntry } from "./ui/memory.ts";
 import { styleMarkdown, userHeader, type MarkdownStyle } from "./ui/markdown.ts";
 import { compactToolRenderer, ToolGroups } from "./ui/tools.ts";
 import { clockTime, TURN_END_ENTRY, TURN_ENTRY, turnDurations, TurnHeaderComponent, type TurnData } from "./ui/turns.ts";
+import { openKeys } from "./ui/keys.ts";
 import { openSettings } from "./ui/settings.ts";
 import { LiveState } from "./ui/state.ts";
 
@@ -670,9 +671,9 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("tau", {
-		description: "Tau interface: settings, on/off, preset, perf",
+		description: "Tau interface: settings, keys, on/off, preset, perf",
 		getArgumentCompletions: (prefix: string) =>
-			["on", "off", "nova", "calm", "bold", "mono", "perf", "perf off"]
+			["keys", "on", "off", "nova", "calm", "bold", "mono", "perf", "perf off"]
 				.filter((v) => v.startsWith(prefix))
 				.map((v) => ({ value: v, label: v })),
 		handler: async (args, ctx) => {
@@ -683,6 +684,14 @@ export default function tau(pi: ExtensionAPI) {
 					return;
 				}
 				await openSettings(ctx, getConfig, (next) => applyConfig(next, ctx));
+				return;
+			}
+			if (arg === "keys") {
+				if (!isTui(ctx)) {
+					ctx.ui.notify("tau: Alt+V dock size · Alt+A agent inspector · Ctrl+O expand · /tau settings · /hotkeys all keys", "info");
+					return;
+				}
+				await openKeys(ctx, getConfig);
 				return;
 			}
 			if (arg === "on" || arg === "off") {

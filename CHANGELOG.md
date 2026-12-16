@@ -27,6 +27,8 @@
   "+n more") or full (everything), for agents, todos and tasks alike. Alt+V
   cycles it, /tau sets it, and tau.json remembers it ("dockSize"). Alt+A opens
   pi-subagents' live inspector (/subagents-fleet).
+- /tau keys: a cheatsheet of Tau's keys and commands (pi's /hotkeys lists the
+  keys too, under "Extensions").
 - Claude subscription limits next to the cost: "5h 34% · 7d 61%", amber from
   80 %, red from 95 %, with the time to reset once nearly full. Read from each
   answer's anthropic-ratelimit-unified-* headers and from the usage endpoint
