@@ -6,7 +6,9 @@
 
 import type { Component } from "@earendil-works/pi-tui";
 import { formatDuration } from "../core/format.ts";
+import type { MemoryEvent } from "../integrations/memory.ts";
 import { brandIcon, type Kit } from "./design.ts";
+import { memoryLines } from "./memory.ts";
 
 export const TURN_ENTRY = "tau.turn";
 export const TURN_END_ENTRY = "tau.turn.end";
@@ -47,21 +49,38 @@ export function turnDurations(entries: Iterable<unknown>): Map<number, number> {
 	return out;
 }
 
-/** The header line; looks the duration up at render time, so it appears when the run ends. */
+/**
+ * The header line; looks the duration up at render time, so it appears when
+ * the run ends. Expanded (pi's expand key), it also lists the observational
+ * memory steps of this answer: they are debug detail, hidden otherwise.
+ */
 export class TurnHeaderComponent implements Component {
 	private readonly kit: () => Kit;
 	private readonly turn: TurnData;
 	private readonly duration: (at: number) => number | undefined;
+	private readonly memory: () => readonly MemoryEvent[];
+	private readonly expanded: boolean;
 
-	constructor(kit: () => Kit, turn: TurnData, duration: (at: number) => number | undefined) {
+	constructor(
+		kit: () => Kit,
+		turn: TurnData,
+		duration: (at: number) => number | undefined,
+		memory: () => readonly MemoryEvent[] = () => [],
+		expanded = false,
+	) {
 		this.kit = kit;
 		this.turn = turn;
 		this.duration = duration;
+		this.memory = memory;
+		this.expanded = expanded;
 	}
 
-	render(_width: number): string[] {
+	render(width: number): string[] {
+		const kit = this.kit();
 		// pi already leaves an empty line above custom entries.
-		return [turnHeader(this.kit(), this.turn, this.duration(this.turn.at))];
+		const lines = [turnHeader(kit, this.turn, this.duration(this.turn.at))];
+		if (this.expanded) for (const event of this.memory()) lines.push(...memoryLines(kit, event, true, width));
+		return lines;
 	}
 
 	invalidate(): void {}

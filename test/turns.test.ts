@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getKit } from "../src/ui/design.ts";
-import { clockTime, modelLabel, turnHeader, TURN_END_ENTRY, TURN_ENTRY, turnDurations } from "../src/ui/turns.ts";
+import { clockTime, modelLabel, turnHeader, TURN_END_ENTRY, TURN_ENTRY, turnDurations, TurnHeaderComponent } from "../src/ui/turns.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -30,4 +30,17 @@ test("durations come back from the saved end entries", () => {
 		{ type: "custom", customType: TURN_END_ENTRY, data: { at: "bad" } },
 	];
 	assert.deepEqual([...turnDurations(entries)], [[at, 4_200]]);
+});
+
+test("memory steps of an answer show under its header only when expanded", () => {
+	const turn = { at, model: "claude-opus-5-5", provider: "anthropic" };
+	const steps = [{ headline: "3 observations saved", items: [{ text: "User prefers Lua config", important: true }] }];
+	const collapsed = new TurnHeaderComponent(() => kit, turn, () => 4_200, () => steps, false).render(80).map(plain);
+	assert.equal(collapsed.length, 1, "collapsed: just the header");
+	const expanded = new TurnHeaderComponent(() => kit, turn, () => 4_200, () => steps, true).render(80).map(plain);
+	assert.match(expanded[0]!, /claude · 13:31 · 4\.2s$/);
+	assert.ok(expanded.some((l) => /memory · 3 observations saved/.test(l)));
+	assert.ok(expanded.some((l) => /User prefers Lua config/.test(l)));
+	const none = new TurnHeaderComponent(() => kit, turn, () => 4_200, () => [], true).render(80);
+	assert.equal(none.length, 1, "no steps: nothing extra");
 });

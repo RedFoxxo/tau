@@ -19,14 +19,13 @@ import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
 import { fromAnthropicHeaders, fromAnthropicUsage, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, type Limits } from "./integrations/limits.ts";
-import { MEMORY_ENTRY_TYPES, memoryEvent } from "./integrations/memory.ts";
+import { MEMORY_ENTRY_TYPES, memoryEvent, type MemoryEvent } from "./integrations/memory.ts";
 import { SubagentsClient } from "./integrations/subagents.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
 import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
 import { TauEditor } from "./ui/editor.ts";
 import { TauFooter } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
-import { MemoryEntry } from "./ui/memory.ts";
 import { styleMarkdown, userHeader, type MarkdownStyle } from "./ui/markdown.ts";
 import { compactToolRenderer, ToolGroups } from "./ui/tools.ts";
 import { clockTime, TURN_END_ENTRY, TURN_ENTRY, turnDurations, TurnHeaderComponent, type TurnData } from "./ui/turns.ts";
@@ -529,10 +528,17 @@ export default function tau(pi: ExtensionAPI) {
 
 	// pi-observational-memory saves each finished step as a custom entry and draws
 	// none of them: show one quiet line per step, the details when expanded.
+	// They are debug detail: nothing in the chat; each step is kept with its answer's
+	// header, which lists them when expanded (pi's expand key).
 	for (const type of MEMORY_ENTRY_TYPES) {
-		pi.registerEntryRenderer(type, (entry, { expanded }, theme) => {
+		pi.registerEntryRenderer(type, (entry) => {
 			const event = memoryEvent(type, entry.data);
-			return event && new MemoryEntry(() => getKit(theme, config.preset, config.icons), event, expanded);
+			const anchor = turnAt ?? memoryAnchor;
+			if (event && anchor !== undefined) {
+				if (!memoryByTurn.has(anchor)) memoryByTurn.set(anchor, new Map());
+				memoryByTurn.get(anchor)!.set(entry.id, event);
+			}
+			return undefined;
 		});
 	}
 
@@ -544,10 +550,21 @@ export default function tau(pi: ExtensionAPI) {
 	/** Which tool calls sit side by side, so their rows can be drawn together. */
 	const toolGroups = new ToolGroups();
 	let turnTimes = new Map<number, number>();
-	pi.registerEntryRenderer(TURN_ENTRY, (entry, _options, theme) => {
+	/** Memory steps per answer (by run start), shown under its header only when expanded. */
+	const memoryByTurn = new Map<number, Map<string, MemoryEvent>>();
+	/** The answer the next memory steps belong to: the last header pi drew, in transcript order. */
+	let memoryAnchor: number | undefined;
+	pi.registerEntryRenderer(TURN_ENTRY, (entry, { expanded }, theme) => {
 		const data = entry.data as TurnData | undefined;
 		if (!config.enabled || typeof data?.at !== "number") return undefined;
-		return new TurnHeaderComponent(() => getKit(theme, config.preset, config.icons), data, (at) => turnTimes.get(at));
+		memoryAnchor = data.at;
+		return new TurnHeaderComponent(
+			() => getKit(theme, config.preset, config.icons),
+			data,
+			(at) => turnTimes.get(at),
+			() => [...(memoryByTurn.get(data.at)?.values() ?? [])],
+			expanded,
+		);
 	});
 	pi.registerEntryRenderer(TURN_END_ENTRY, () => undefined);
 

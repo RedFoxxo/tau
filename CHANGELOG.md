@@ -44,10 +44,10 @@
   bar, Note/Warning/Tip callouts, inline code chips and solid code blocks with
   a language label (display only: a Markdown transformer); tool calls as one
   compact row with the status on the right, output on Ctrl+O.
-- Observational memory results in the chat: one quiet line per saved step
-  ("memory · 3 observations saved"), the saved items when expanded. Reads
-  pi-observational-memory's session entries; its pop-ups are switched off with
-  showWorkerNotifications: false.
+- Observational memory steps are debug detail: nothing in the chat; with
+  pi's expand key (Ctrl+O) each answer's header lists its steps and what was
+  saved. Reads pi-observational-memory's session entries; its pop-ups are
+  switched off with showWorkerNotifications: false.
 
 ## [0.3.0]
 
