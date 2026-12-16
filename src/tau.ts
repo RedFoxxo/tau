@@ -18,11 +18,13 @@ import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient } from "./integrations/bgtasks.ts";
+import { MEMORY_ENTRY_TYPES, memoryEvent } from "./integrations/memory.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
 import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
 import { TauEditor } from "./ui/editor.ts";
 import { TauFooter } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
+import { MemoryEntry } from "./ui/memory.ts";
 import { openSettings } from "./ui/settings.ts";
 import { LiveState } from "./ui/state.ts";
 
@@ -454,6 +456,15 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	// ---- command -------------------------------------------------------------
+
+	// pi-observational-memory saves each finished step as a custom entry and draws
+	// none of them: show one quiet line per step, the details when expanded.
+	for (const type of MEMORY_ENTRY_TYPES) {
+		pi.registerEntryRenderer(type, (entry, { expanded }, theme) => {
+			const event = memoryEvent(type, entry.data);
+			return event && new MemoryEntry(() => getKit(theme, config.preset, config.icons), event, expanded);
+		});
+	}
 
 	pi.registerCommand("tau", {
 		description: "Tau interface: settings, on/off, preset, perf",

@@ -38,6 +38,8 @@ export interface Icons {
 	readonly tasks: string;
 	readonly cacheWarm: string;
 	readonly cacheCold: string;
+	/** Observational memory results in the chat. */
+	readonly memory: string;
 	readonly todoActive: string;
 	readonly todoPending: string;
 	readonly stall: string;
@@ -135,6 +137,7 @@ const ICONS: Record<IconSet, Icons> = {
 		tasks: "\u{f489}", // oct-terminal
 		cacheWarm: "\uf490", // oct-flame
 		cacheCold: "\u{f0717}", // md-snowflake
+		memory: "\uf472", // oct-database
 		todoActive: "●",
 		todoPending: "○",
 		stall: "\u{f421}", // oct-alert
@@ -170,6 +173,7 @@ const ICONS: Record<IconSet, Icons> = {
 		tasks: "$",
 		cacheWarm: "◉",
 		cacheCold: "○",
+		memory: "◆",
 		todoActive: "●",
 		todoPending: "○",
 		stall: "‖",
@@ -205,6 +209,7 @@ const ICONS: Record<IconSet, Icons> = {
 		tasks: "$",
 		cacheWarm: "c",
 		cacheCold: "c",
+		memory: "m",
 		todoActive: "*",
 		todoPending: "-",
 		stall: "||",
