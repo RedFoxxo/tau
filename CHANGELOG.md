@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-16
+
+First public release, at https://github.com/RedFoxxo/tau.
+
 - README rewritten: install, recommended pi settings, everything on screen,
   keys, settings, companion extensions, limits, and where Tau reaches into pi.
 - Dock above the editor box for background tasks and extension statuses; the

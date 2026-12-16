@@ -1,6 +1,6 @@
 {
   "name": "tau-tui",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "τ = 2π. A fast, cohesive terminal workspace for the pi coding agent.",
   "type": "module",
   "license": "MIT",
