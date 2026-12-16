@@ -42,7 +42,7 @@ const DARK: Palette = {
 	pillBg: oklchColor(0.32, 0.06, 275),
 	pillFg: oklchColor(0.9, 0.05, 230),
 	panelBg: oklchColor(0.21, 0.03, 275),
-	codeBg: oklchColor(0.28, 0.035, 265),
+	codeBg: oklchColor(0.3, 0.006, 260), // neutral grey: never mistaken for the user's blue block
 	glow: oklchColor(0.97, 0.04, 220),
 };
 
@@ -58,7 +58,7 @@ const LIGHT: Palette = {
 	pillBg: oklchColor(0.9, 0.04, 275),
 	pillFg: oklchColor(0.32, 0.06, 275),
 	panelBg: oklchColor(0.96, 0.015, 275),
-	codeBg: oklchColor(0.93, 0.02, 265),
+	codeBg: oklchColor(0.93, 0.006, 260),
 	glow: oklchColor(0.35, 0.12, 270),
 };
 

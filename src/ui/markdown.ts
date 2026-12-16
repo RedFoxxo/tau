@@ -110,18 +110,24 @@ function findClosingFence(lines: readonly string[], from: number, opener: string
 	return -1;
 }
 
-/** Label line plus highlighted code, each line padded to `width` on the code background. */
+/**
+ * The code on its own background, padded like the user's block: an empty row
+ * on top (with the language at its right edge) and one at the bottom.
+ */
 function codeBlock(code: string, lang: string | undefined, width: number, style: MarkdownStyle): string[] {
 	const inner = Math.max(4, width - 2);
 	const row = (content: string) => {
 		const pad = Math.max(0, inner - visibleWidth(content));
 		return `${style.codeBg} ${escapeMarkdown(content)}${" ".repeat(pad)} ${BG_RESET}`;
 	};
-	const out = [row(style.dim(lang ?? "code"))];
+	const label = lang ?? "code";
+	const top = `${style.codeBg} ${" ".repeat(Math.max(0, inner - label.length))}${escapeMarkdown(style.dim(label))} ${BG_RESET}`;
+	const out = [top];
 	for (const line of style.highlight(code.replace(/\t/g, "  "), lang)) {
 		// Each wrapped part keeps the background: re-open it after any reset inside.
 		for (const part of wrapTextWithAnsi(line, inner)) out.push(row(part.replaceAll(BG_RESET, `${BG_RESET}${style.codeBg}`)));
 	}
+	out.push(row(""));
 	return out;
 }
 

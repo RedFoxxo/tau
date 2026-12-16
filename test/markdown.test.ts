@@ -22,8 +22,9 @@ test("a fenced code block becomes a solid block with a language label, at the fu
 	const out = styleMarkdown("Before\n\n```ts\nconst x = a * b;\n```\n\nAfter", 40, style);
 	assert.doesNotMatch(out, /```/, "no fence left for pi to draw");
 	const block = out.split("\n").filter((l) => l.includes("\x1b[48;5;236m"));
-	assert.equal(block.length, 2, "label line and one code line");
-	assert.match(plain(block[0]!), /^ ts\s*$/);
+	assert.equal(block.length, 3, "top row with the label, one code line, empty bottom row");
+	assert.match(plain(block[0]!), /^\s+ts $/, "the label sits at the right edge of the top row");
+	assert.match(plain(block[2]!), /^\s+$/, "an empty row at the bottom, like the user's block");
 	for (const line of block) {
 		assert.ok(line.startsWith("\x1b["), "starts with an escape, so Markdown can't read it as a heading or list");
 		assert.equal(visibleWidth(line.replace(/\\(?=[^\w\s])/g, "")), 40, "full width once escapes are removed");
@@ -38,7 +39,7 @@ test("a fenced code block becomes a solid block with a language label, at the fu
 test("long code lines wrap inside the block instead of breaking it", () => {
 	const out = styleMarkdown(`\`\`\`\n${"x".repeat(70)}\n\`\`\``, 40, style);
 	const block = out.split("\n").filter((l) => l.includes("\x1b[48;5;236m"));
-	assert.equal(block.length, 3, "label + two wrapped lines");
+	assert.equal(block.length, 4, "label row + two wrapped lines + bottom row");
 	for (const line of block) assert.equal(visibleWidth(line), 40);
 });
 
@@ -83,11 +84,11 @@ test("a short first line carries 'you · time' at its right edge; otherwise the 
 
 test("a code block always has an empty line above and below, even when the text runs straight into it", () => {
 	const lines = plain(styleMarkdown("Committed, not pushed:\n```\n130a9dd fix\n```\nThe first commit", 40, style)).split("\n");
-	const label = lines.findIndex((l) => /^ code\s*$/.test(l));
+	const label = lines.findIndex((l) => /^\s+code $/.test(l));
 	assert.equal(lines[label - 1], "", "empty line above");
 	assert.equal(lines[label - 2], "Committed, not pushed:");
-	assert.equal(lines[label + 2], "", "empty line below");
-	assert.equal(lines[label + 3], "The first commit");
+	assert.equal(lines[label + 3], "", "empty line below");
+	assert.equal(lines[label + 4], "The first commit");
 	const spaced = plain(styleMarkdown("Text\n\n```\nx\n```\n\nAfter", 40, style)).split("\n");
 	assert.ok(!spaced.some((l, i) => l === "" && spaced[i + 1] === ""), "no doubled empty lines when they are already there");
 });
