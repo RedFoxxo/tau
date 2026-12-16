@@ -35,17 +35,24 @@ receives stays exactly as pi sends it.
 
 ## Install
 
-Tau is a pi package, installed from a local folder (here `~/tau`):
+Tau is a pi package. Install a release from GitHub:
 
 ```bash
-pi install ~/tau        # adds the path to "packages" in ~/.pi/agent/settings.json
+pi install git:github.com/RedFoxxo/tau@v1.0.0
 ```
 
-Then restart pi, or run `/reload` in a running pi window. Each pi window loads
+At Mamami, pick the **pi-tau** plugin in the Mamami AI app instead: it
+installs Tau and sets the recommended pi settings below.
+
+For development, install your checkout instead (`pi install ~/tau`): pi
+then loads Tau straight from that folder.
+
+Restart pi, or run `/reload` in a running pi window. Each pi window loads
 Tau when it starts, so `/reload` every open window after an update.
 
-Remove it with `pi remove ~/tau`, or switch it off for the moment with
-`/tau off` (pi's own interface comes back at once).
+Remove it with `pi remove git:github.com/RedFoxxo/tau` (or the folder you
+installed), or switch it off for the moment with `/tau off` (pi's own
+interface comes back at once).
 
 Tau replaces the same components as pi-beautiful-tui and similar packages, and
 the last one loaded wins. Remove the other one (`pi remove npm:pi-beautiful-tui`).
