@@ -125,11 +125,11 @@ export class Fx {
 		return out + FG_RESET;
 	}
 
-	/** A glyph breathing between two colours over `period` frames. */
-	pulse(glyph: string, frame: number, from: Color, to: Color, period = PULSE_PERIOD): string {
-		const levels = this.levels(from, to, PULSE_LEVELS);
+	/** A glyph breathing between two colours over `period` frames, in `steps` shades (more = smoother). */
+	pulse(glyph: string, frame: number, from: Color, to: Color, period = PULSE_PERIOD, steps = PULSE_LEVELS): string {
+		const levels = this.levels(from, to, steps);
 		const phase = (1 - Math.cos((2 * Math.PI * (frame % period)) / period)) / 2;
-		return `${levels[Math.round(phase * (PULSE_LEVELS - 1))] ?? ""}${glyph}${FG_RESET}`;
+		return `${levels[Math.round(phase * (steps - 1))] ?? ""}${glyph}${FG_RESET}`;
 	}
 
 	/** Background ANSI prefix for a colour. */

@@ -107,7 +107,8 @@ Two rows under the box, so the box never jumps:
 - **Row 1:** folder and git branch on the left; Claude limits, cost and the
   prompt cache's time left on the right. When a long path or branch doesn't
   fit beside them, the right side moves to its own row. Nothing is dropped.
-- **Row 2:** `Ready` / `Working` / `Compacting` with a recap of running work
+- **Row 2:** `Ready` / `Waiting` (idle, but agents or jobs still running) /
+  `Working` / `Compacting` with a recap of running work
   (`⟳ 2 jobs`, `● 1 server`, `🤖 3 agents`); on the right, the context bar
   with `14% · 141k/1M`.
 

@@ -201,10 +201,30 @@ test("the footer recaps running background work next to the status", () => {
 	const state = liveState();
 	state.recap = { jobs: 2, services: 1, agents: 1 };
 	const [, row2] = footerFor(state).render(170).map(plain);
-	assert.match(row2!, new RegExp(`^ ${DOT}  Ready · \\S  1 agent · \\S 2 jobs · \\S 1 server +[𜴳🯦┃]+`, "u"));
+	assert.match(row2!, new RegExp(`^ ${DOT}  Waiting · \\S  1 agent · \\S 2 jobs · \\S 1 server +[𜴳🯦┃]+`, "u"));
 	state.recap = { jobs: 0, services: 2, agents: 0 };
 	state.bump();
 	assert.match(footerFor(state).render(170).map(plain)[1]!, /Ready · \S 2 servers +/u, "servers only");
+});
+
+test("idle with agents or jobs running: Waiting, its dot breathing, the word under the path", () => {
+	for (const recap of [{ jobs: 0, services: 0, agents: 1 }, { jobs: 1, services: 0, agents: 0 }]) {
+		const state = liveState();
+		state.recap = recap;
+		const at = (ms: number) => footerFor(state, defaultConfig(), () => ms).render(170);
+		const [row1, row2] = at(0).map(plain);
+		assert.match(row2!, new RegExp(`^ ${DOT}  Waiting`, "u"), JSON.stringify(recap));
+		assert.equal(row2!.indexOf("Waiting"), row1!.indexOf("~/projects"), "lines up under the path");
+		assert.equal(plain(at(0)[1]!), plain(at(1_500)[1]!), "same text");
+		assert.notEqual(at(0)[1], at(1_500)[1], "half a breath later the dot is another colour");
+	}
+});
+
+test("a running agent does not make Working say Waiting", () => {
+	const state = liveState();
+	state.runStartedAt = 0;
+	state.recap = { jobs: 0, services: 0, agents: 2 };
+	assert.match(plain(footerFor(state, defaultConfig(), () => 5_000).render(170)[1]!), /Working 0:05 · \S  2 agents/u);
 });
 
 test("when the place and the spend don't fit on one row, the spend gets a row of its own (nothing dropped)", () => {

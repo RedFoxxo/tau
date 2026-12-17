@@ -57,11 +57,18 @@ export class TauFooter {
 		const config = this.deps.config();
 		const branch = config.footer.branch ? (footerData.getGitBranch() ?? "") : "";
 		const activity = activityOf(state, this.deps.now());
-		const second = activity.kind === "ready" ? -1 : Math.floor(activity.elapsedMs / 1_000);
+		const second = activity.kind === "ready" || activity.kind === "waiting" ? -1 : Math.floor(activity.elapsedMs / 1_000);
 		const cache = config.footer.cacheTimer ? cacheState(state.cacheClock, this.deps.wallNow()) : undefined;
 		const cacheSecond = cache?.kind === "warm" ? Math.ceil(cache.remainingMs / 1_000) : cache ? -1 : -2;
 		const kit = getKit(this.theme, config.preset, config.icons);
-		const frame = activity.kind === "ready" || !config.footer.timer ? -1 : Math.floor(this.deps.now() / kit.spinner.intervalMs);
+		const frame =
+			activity.kind === "ready" || !config.footer.timer
+				? -1
+				: activity.kind === "waiting"
+					? kit.fx
+						? Math.floor(this.deps.now() / WAIT_TICK_MS)
+						: -1
+					: Math.floor(this.deps.now() / kit.spinner.intervalMs);
 		const armed = activity.kind === "working" && this.deps.wallNow() < state.escArmedUntil;
 		const key = `${state.version}|${width}|${branch}|${second}|${frame}|${armed}|${cacheSecond}|${config.preset}|${config.icons}`;
 		if (key === this.cacheKey) {
@@ -154,11 +161,23 @@ export class TauFooter {
 /** Frames for one cyan → violet → cyan drift of the working comet (2.4 s at 80 ms). */
 const COMET_DRIFT = 30;
 
-type Activity = { kind: "ready" } | { kind: "working" | "compacting"; elapsedMs: number };
+/**
+ * While waiting, the footer redraws this often: the same pace as the Working
+ * comet. A footer redraw costs ~12 µs; smoothness is set by frames per breath.
+ */
+export const WAIT_TICK_MS = 80;
+/** One slow breath of the waiting dot, in WAIT_TICK_MS frames (~3 s): at most ~8% of the fade per step. */
+const WAIT_BREATH = 38;
+/** Shades in one breath, more than its steps need, so no step is skipped or doubled. */
+const WAIT_SHADES = 32;
+
+type Activity = { kind: "ready" } | { kind: "waiting" } | { kind: "working" | "compacting"; elapsedMs: number };
 
 function activityOf(state: LiveState, now: number): Activity {
 	if (state.compactingSince !== null) return { kind: "compacting", elapsedMs: now - state.compactingSince };
 	if (state.runStartedAt !== null) return { kind: "working", elapsedMs: now - state.runStartedAt };
+	// Idle, but helpers will report back (dev servers run on purpose, so they don't count).
+	if (state.recap.agents > 0 || state.recap.jobs > 0) return { kind: "waiting" };
 	return { kind: "ready" };
 }
 
@@ -176,6 +195,7 @@ function recapSegments(kit: Kit, recap: LiveState["recap"]): Segment[] {
 
 /**
  * ●  Ready                                 calm: a green dot, a grey word
+ * ●  Waiting · 2 agents                    idle, helpers running: the dot breathes dim ↔ violet
  * ⠋⠁ Working 0:12                         a braille comet chases round, light sweeps across "Working"
  * ⠋⠁ Working 0:12 · esc again to stop      only after the first Esc (amber)
  * ⠋⠁ Compacting 0:03                       the same motion in amber
@@ -191,6 +211,11 @@ function activitySegment(kit: Kit, activity: Activity, frame: number, doubleEsca
 	if (activity.kind === "ready") {
 		const text = `${dot}${space}Ready`;
 		return { text, priority: 0, paint: () => paint.success(dot) + space + paint.muted("Ready") };
+	}
+	if (activity.kind === "waiting") {
+		const text = `${dot}${space}Waiting`;
+		const breath = fx ? fx.pulse(dot, frame, fx.palette.track, fx.palette.violet, WAIT_BREATH, WAIT_SHADES) : paint.secondary(dot);
+		return { text, priority: 0, paint: () => breath + space + paint.muted("Waiting") };
 	}
 	const working = activity.kind === "working";
 	const label = working ? "Working" : "Compacting";

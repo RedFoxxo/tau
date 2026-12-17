@@ -25,7 +25,7 @@ import { SubagentsClient } from "./integrations/subagents.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
 import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
 import { TauEditor } from "./ui/editor.ts";
-import { TauFooter } from "./ui/footer.ts";
+import { TauFooter, WAIT_TICK_MS } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
 import { styleMarkdown, userHeader, type MarkdownStyle } from "./ui/markdown.ts";
 import { compactToolRenderer, ToolGroups } from "./ui/tools.ts";
@@ -332,7 +332,8 @@ export default function tau(pi: ExtensionAPI) {
 	const busy = () => state.runStartedAt !== null || state.compactingSince !== null;
 	const tickInterval = (): number | undefined => {
 		if (busy()) return config.footer.timer && themeOf ? getKit(themeOf(), config.preset, config.icons).spinner.intervalMs : TICK_MS;
-		if (state.recap.jobs > 0 || state.recap.agents > 0) return TICK_MS; // running jobs and agents show their elapsed time
+		// Running jobs and agents show their elapsed time; the waiting dot breathes faster than that.
+		if (state.recap.jobs > 0 || state.recap.agents > 0) return config.footer.timer ? WAIT_TICK_MS : TICK_MS;
 		if (config.footer.cacheTimer && cacheState(state.cacheClock, Date.now())?.kind === "warm") return TICK_MS;
 		return undefined;
 	};
