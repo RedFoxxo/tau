@@ -296,13 +296,20 @@ const ASCII_LINES: Lines = {
 };
 
 const SPINNERS: Record<Preset, { frames: string[]; intervalMs: number }> = {
-	nova: { frames: ["⢹", "⢺", "⢼", "⣸", "⣇", "⡧", "⡗", "⡏"], intervalMs: 80 },
+	nova: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], intervalMs: 80 }, // braille comet
 	calm: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], intervalMs: 80 },
 	bold: { frames: ["▱▱▱", "▰▱▱", "▰▰▱", "▰▰▰", "▱▰▰", "▱▱▰"], intervalMs: 110 },
 	mono: { frames: ["◜", "◝", "◞", "◟"], intervalMs: 120 },
 };
 
 const ASCII_SPINNER = { frames: ["-", "\\", "|", "/"], intervalMs: 100 };
+
+/**
+ * nova with Nerd icons: a four-dot comet chasing round a 3 × 4 ring of braille
+ * dots, two cells wide, about the size of the folder icon above it. One cell
+ * of braille looks too small next to Nerd icons; a 4 × 4 ring too big.
+ */
+const COMET_SPINNER = { frames: ["⡇⠀", "⠏⠀", "⠋⠁", "⠉⠃", "⠈⠇", "⠀⡇", "⢀⡆", "⣀⡄", "⣄⡀", "⣆⠀"], intervalMs: 80 };
 
 export const THINKING_TOKENS: Record<ThinkingLevel, ThemeColor> = {
 	off: "thinkingOff",
@@ -353,7 +360,7 @@ function buildNova(theme: Theme, iconSet: IconSet): Kit {
 	const p = fx.palette;
 	const c = (color: typeof p.cyan): Paint => (text) => fx.fg(color, text);
 	const lines = iconSet === "ascii" ? ASCII_LINES : LINES.nova;
-	const spinner = iconSet === "ascii" ? ASCII_SPINNER : SPINNERS.nova;
+	const spinner = iconSet === "ascii" ? ASCII_SPINNER : iconSet === "nerd" ? COMET_SPINNER : SPINNERS.nova;
 	const spinRamp = fx.ramp(spinner.frames.length, p.cyan, p.violet);
 	const level: Record<Level, Paint> = { ok: c(p.mint), warn: c(p.amber), high: c(p.pink) };
 

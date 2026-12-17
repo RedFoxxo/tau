@@ -68,6 +68,20 @@ test("the status word lines up under the path in every state", () => {
 	assert.equal(column(footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain)[1]!, "Compacting"), pathAt, "Compacting");
 });
 
+test("whatever the spinner's width, Working starts under the path (every look and icon set)", () => {
+	for (const preset of ["nova", "calm", "mono"] as const) {
+		for (const icons of ["unicode", "nerd", "ascii"] as const) {
+			const config = { ...defaultConfig(), preset, icons };
+			const state = liveState();
+			state.runStartedAt = 0;
+			for (const ms of [0, 80, 160, 240, 320]) {
+				const [row1, row2] = footerFor(state, config, () => ms).render(170).map(plain);
+				assert.equal([...row2!].indexOf("W"), [...row1!].indexOf("~"), `${preset}/${icons} @${ms}: ${row2}`);
+			}
+		}
+	}
+});
+
 test("no folder badge: the path is plain text with a full-size icon", () => {
 	const [row1] = footerFor(liveState()).render(170);
 	assert.ok(!row1!.includes("\ue0b6") && !row1!.includes("\x1b[48;"), "no pill or background");
@@ -83,19 +97,28 @@ test("while working: spinner, Working, elapsed time and how to stop", () => {
 	const state = liveState();
 	state.runStartedAt = 0;
 	const [, row2] = footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain);
-	assert.match(row2!, /^ \uf111  Working 0:42 +[𜴳🯦┃]+ 42%/u, "no standing Esc hint");
+	assert.match(row2!, /^ [\u2800-\u28ff]{2} Working 0:42 +[𜴳🯦┃]+ 42%/u, "no standing Esc hint");
 	state.runStartedAt = null;
 	state.compactingSince = 40_000;
 	state.bump();
-	assert.match(footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain)[1]!, /^ \uf111  Compacting 0:02/);
+	assert.match(footerFor(state, defaultConfig(), () => 42_500).render(170).map(plain)[1]!, /^ [\u2800-\u28ff]{2} Compacting 0:02/u);
 });
 
-test("the working line animates: light moves across the word over time", () => {
+test("the working line animates: the comet turns, light moves across the word", () => {
 	const state = liveState();
 	state.runStartedAt = 0;
+	const at = (ms: number) => plain(footerFor(state, defaultConfig(), () => ms).render(170)[1]!);
+	assert.notEqual(at(0).slice(0, 3), at(90).slice(0, 3), "the comet moved");
+	assert.equal(at(0).slice(3), at(90).slice(3), "the words stay put");
+	const raw = (ms: number) => footerFor(state, defaultConfig(), () => ms).render(170)[1]!.replace(/[\u2800-\u28ff]/gu, "");
+	assert.notEqual(raw(0), raw(90), "the shimmer moved too");
+});
+
+test("ready is still: the dot does not move or change over time", () => {
+	const state = liveState();
 	const at = (ms: number) => footerFor(state, defaultConfig(), () => ms).render(170)[1]!;
-	assert.equal(plain(at(0)), plain(at(90)), "same text");
-	assert.notEqual(at(0), at(90), "different colours");
+	assert.match(plain(at(0)), /^ \uf111  Ready/u);
+	assert.equal(at(0), at(90));
 });
 
 test("only after the first Esc a hint says to press it again", () => {

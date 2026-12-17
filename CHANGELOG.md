@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Working and Compacting spin again: a four-dot braille comet chases round a
+  ring two cells wide (about the folder icon's size) in place of the dot,
+  slowly drifting cyan to violet (amber for Compacting), so a busy Tau is
+  obvious at a glance. Ready keeps the still green dot. Without Nerd icons the
+  comet is one cell (⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏) so the word stays under the path. pi's own
+  working indicator uses the same comet in the nova look.
+
 ## [1.0.0] - 2026-12-16
 
 First public release, at https://github.com/RedFoxxo/tau.
