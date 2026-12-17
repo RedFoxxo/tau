@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-17
+
+See what your agents are doing: Tau's own agent inspector, richer agent rows
+in the dock, a Waiting state and a spinning comet while working.
+
 - Agent inspector on Alt+A, Tau's own in place of pi-subagents' fleet view:
   every subagent of the session with its status, task, provider, model,
   thinking, time, context and cost in aligned columns; the selected one's
