@@ -21,6 +21,7 @@ import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
 import { fromAnthropicUsage, LimitsRouter, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, usageCacheEntry, usageDue, withUsageCacheEntry, type Limits, type UsageCacheEntry } from "./integrations/limits.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent, type MemoryEvent } from "./integrations/memory.ts";
+import { Fleet, isLive } from "./integrations/fleet.ts";
 import { SubagentsClient } from "./integrations/subagents.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
 import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
@@ -31,10 +32,13 @@ import { styleMarkdown, userHeader, type MarkdownStyle } from "./ui/markdown.ts"
 import { compactToolRenderer, ToolGroups } from "./ui/tools.ts";
 import { clockTime, TURN_END_ENTRY, TURN_ENTRY, turnDurations, TurnHeaderComponent, type TurnData } from "./ui/turns.ts";
 import { openKeys } from "./ui/keys.ts";
+import { openInspector } from "./ui/inspector.ts";
 import { openSettings } from "./ui/settings.ts";
 import { LiveState } from "./ui/state.ts";
 
 const TICK_MS = 1_000;
+/** pi-subagents' tool: Tau reads its calls for the fleet (tasks, foreground progress). */
+const SUBAGENT_TOOL = "subagent";
 
 const measure: Measure = {
 	width: visibleWidth,
@@ -66,6 +70,10 @@ export default function tau(pi: ExtensionAPI) {
 	let bgTasks: BgTasksClient | undefined;
 	/** pi-subagents, through its event-bus RPC; undefined until a session starts. */
 	let subagents: SubagentsClient | undefined;
+	/** Every subagent of this session, for the dock and the inspector (Alt+A). */
+	let fleet: Fleet | undefined;
+	/** Reads live workers' session files once a second, while any run. */
+	let fleetTimer: ReturnType<typeof setInterval> | undefined;
 	/** pi's footer data (git branch, other extensions' statuses), captured for the dock. */
 	let footerDataRef: { getExtensionStatuses(): ReadonlyMap<string, string> } | undefined;
 
@@ -261,7 +269,7 @@ export default function tau(pi: ExtensionAPI) {
 					tasks: () => (bgTasks?.connected ? bgTasks.tasks : undefined),
 					todos: () => state.todos,
 					todosDoneAt: () => state.todosDoneAt,
-					agents: () => subagents?.agents,
+					agents: () => dockAgents(),
 					now: () => Date.now(),
 				}),
 			{ placement: "aboveEditor" },
@@ -401,6 +409,20 @@ export default function tau(pi: ExtensionAPI) {
 				state.bump();
 				syncTicker();
 			});
+			const client = subagents;
+			fleet = new Fleet({
+				call: (method, params) => client.call(method, params),
+				onChange: () => {
+					syncFleetTimer();
+					state.bump();
+				},
+				now: () => Date.now(),
+				parentSessionFile: () => ctx.sessionManager.getSessionFile(),
+				contextWindow: (provider, model) => ctx.modelRegistry.find(provider, model)?.contextWindow,
+			});
+			const f = fleet;
+			client.onStatus = (data) => f.status(data);
+			client.onEvent = (name) => f.event(name);
 			subagents.start();
 		}
 		if (isTui(ctx) && !bgTasks) {
@@ -461,6 +483,46 @@ export default function tau(pi: ExtensionAPI) {
 		);
 		return true;
 	};
+	// ---- subagents: the fleet behind the dock rows and the inspector ----
+
+	/** The dock's running agents: Tau's fleet when it knows them, else pi-subagents' own list. */
+	const dockAgents = () => {
+		const live = fleet?.workers().filter(isLive) ?? [];
+		if (live.length === 0) return subagents?.agents.map((a) => ({ ...a, agent: a.role ?? a.agent, task: a.goal }));
+		return live.map((w) => ({
+			key: w.key,
+			agent: w.agent,
+			task: w.task,
+			model: w.model?.replace(/^claude-/, ""),
+			startedAt: w.startedAt,
+			tokens: w.input !== undefined || w.output !== undefined ? (w.input ?? 0) + (w.output ?? 0) : undefined,
+			now: w.now,
+			state: w.state === "queued" || w.state === "paused" ? w.state : ("running" as const),
+		}));
+	};
+
+	const syncFleetTimer = () => {
+		const want = fleet?.workers().some(isLive) ?? false;
+		if (want && !fleetTimer) {
+			fleetTimer = setInterval(() => fleet?.pollLogs(), 1_000);
+			fleetTimer.unref?.();
+		} else if (!want && fleetTimer) {
+			clearInterval(fleetTimer);
+			fleetTimer = undefined;
+		}
+	};
+
+	// The main agent's subagent calls: each worker's task, and foreground progress.
+	pi.on("tool_execution_start", (event) => {
+		if (event.toolName === SUBAGENT_TOOL) fleet?.toolStart(event.toolCallId, event.args);
+	});
+	pi.on("tool_execution_update", (event) => {
+		if (event.toolName === SUBAGENT_TOOL) fleet?.toolUpdate(event.toolCallId, event.partialResult);
+	});
+	pi.on("tool_execution_end", (event) => {
+		if (event.toolName === SUBAGENT_TOOL) fleet?.toolEnd(event.toolCallId, event.result, event.isError);
+	});
+
 	const compactionHook = installCompactionHook();
 	compactionHook.current = styleCompaction;
 
@@ -472,6 +534,9 @@ export default function tau(pi: ExtensionAPI) {
 		bgTasks = undefined;
 		subagents?.dispose();
 		subagents = undefined;
+		fleet?.dispose();
+		fleet = undefined;
+		syncFleetTimer();
 		unsubscribeFooter?.();
 		unsubscribeFooter = undefined;
 		installed = false;
@@ -833,11 +898,16 @@ export default function tau(pi: ExtensionAPI) {
 		},
 	});
 
-	// Alt+A: what each subagent is doing, in pi-subagents' live inspector.
+	// Alt+A: Tau's agent inspector: every subagent, what it is doing, steer and stop.
 	pi.registerShortcut("alt+a", {
-		description: "Tau: open the live agent inspector (/subagents-fleet)",
-		handler: async () => {
-			pi.sendUserMessage("/subagents-fleet", { expandPromptTemplates: true });
+		description: "Tau: agent inspector (every subagent: model, cost, steps; steer and stop)",
+		handler: async (ctx) => {
+			const f = fleet;
+			if (!f || !isTui(ctx)) {
+				pi.sendUserMessage("/subagents-fleet", { expandPromptTemplates: true }); // no TUI here: pi-subagents' text view
+				return;
+			}
+			await openInspector(ctx, { fleet: f, config: getConfig, now: () => Date.now(), refresh: () => subagents?.refresh() });
 		},
 	});
 

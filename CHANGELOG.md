@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+- Agent inspector on Alt+A, Tau's own in place of pi-subagents' fleet view:
+  every subagent of the session with its status, task, provider, model,
+  thinking, time, context and cost in aligned columns; the selected one's
+  numbers on one line; what it did told as steps (thinking notes, tool calls
+  folded per step, failures always open, its final report as a summary).
+  Steer (now or when it would finish) and stop go through pi-subagents' RPC.
+- Dock rows for running agents say what each one does: its task, what it is
+  doing now (`⠋ reading confirm-tools.json`), model, time and tokens, in
+  columns that give way on narrow screens (tokens, then model, then task).
+- The fleet behind both reads pi-subagents' public surfaces only: the
+  `subagent` tool's progress, `status` and `cost` over its RPC, and each
+  child's pi session file, read incrementally. A background child's session
+  file falls back to the folder pi-subagents 0.90 writes it to, checked to
+  stay inside the session's own folder.
+
+- Waiting: when the main agent is idle but subagents or background jobs are
+  still running, the status says Waiting instead of Ready, with the dot
+  breathing slowly from dim to violet (3 s). Dev servers don't count: they run
+  on purpose. Ready keeps its still green dot.
 - Working and Compacting spin again: a four-dot braille comet chases round a
   ring two cells wide (about the folder icon's size) in place of the dot,
   slowly drifting cyan to violet (amber for Compacting), so a busy Tau is

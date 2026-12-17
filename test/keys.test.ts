@@ -12,7 +12,7 @@ test("the cheatsheet lists Tau's keys and commands, with the current dock size",
 	const text = keysContent(kit, { ...defaultConfig(), dockSize: "compact" }).map(plain).join("\n");
 	for (const expected of [
 		/Alt\+V +Dock size: compact → normal → full \(now compact\)/,
-		/Alt\+A +Live agent inspector/,
+		/Alt\+A +Agent inspector: every subagent/,
 		/Ctrl\+O +Expand or collapse tool output and memory details/,
 		/Esc Esc +Stop the answer/,
 		/\/tau +Settings/,

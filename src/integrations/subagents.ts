@@ -3,7 +3,8 @@
 // "In-process event-bus RPC" and "Refresh a host view without polling").
 // Tau reads `status` (its `fleet` display records) when the package is ready
 // and again whenever one of its change events fires, coalesced. It never
-// touches the package's internals and never spawns or stops anything.
+// touches the package's internals and never spawns anything; the inspector's
+// remote controls (steer, stop) go through call(), the package's own methods.
 
 import type { EventBusLike } from "./bgtasks.ts";
 
@@ -28,9 +29,16 @@ export interface RunningAgent {
 	readonly tokens?: number;
 }
 
+/** The reply to one RPC call: its data, or why it failed. */
+export type CallResult = { readonly ok: true; readonly data: unknown } | { readonly ok: false; readonly error: string };
+
 export class SubagentsClient {
 	agents: readonly RunningAgent[] = [];
 	totalActive = 0;
+	/** Called with every successful `status` reply (fleet, asyncSnapshot, …), for the inspector's data. */
+	onStatus: ((data: unknown) => void) | undefined;
+	/** Called when a change event fires, before the coalesced status read. */
+	onEvent: ((name: string) => void) | undefined;
 
 	private readonly bus: EventBusLike;
 	private readonly onChange: () => void;
@@ -75,7 +83,12 @@ export class SubagentsClient {
 		for (const name of names) {
 			if (this.eventNames.has(name)) continue;
 			this.eventNames.add(name);
-			this.unsubscribe.push(this.bus.on(name, () => this.schedule()));
+			this.unsubscribe.push(
+				this.bus.on(name, () => {
+					this.onEvent?.(name);
+					this.schedule();
+				}),
+			);
 		}
 	}
 
@@ -98,6 +111,7 @@ export class SubagentsClient {
 		this.reading = true;
 		try {
 			const data = (await this.request("status")) as { fleet?: { entries?: unknown; totalActive?: unknown } } | undefined;
+			if (data) this.onStatus?.(data);
 			const fleet = data?.fleet;
 			if (!fleet) return;
 			const all = Array.isArray(fleet.entries) ? fleet.entries.flatMap(toAgent) : [];
@@ -116,27 +130,39 @@ export class SubagentsClient {
 		}
 	}
 
+	/** Reads status again soon (coalesced), e.g. after a remote control changed something. */
+	refresh(): void {
+		this.schedule();
+	}
+
 	/** One RPC call; resolves undefined on failure, timeout or when the package is absent. */
-	private request(method: string): Promise<unknown> {
-		if (this.disposed) return Promise.resolve(undefined);
+	private async request(method: string): Promise<unknown> {
+		const reply = await this.call(method, {});
+		return reply.ok ? reply.data : undefined;
+	}
+
+	/** One RPC call with its parameters; a failure carries the package's own message. */
+	call(method: string, params: Record<string, unknown>): Promise<CallResult> {
+		if (this.disposed) return Promise.resolve({ ok: false, error: "not connected" });
 		const requestId = `tau-${process.pid}-${++this.seq}`;
-		return new Promise((resolve) => {
+		return new Promise<CallResult>((resolve) => {
 			let off: (() => void) | undefined;
-			const done = (value: unknown) => {
+			const done = (value: CallResult) => {
 				clearTimeout(timeout);
 				off?.();
 				this.pending.delete(cancel);
 				resolve(value);
 			};
-			const cancel = () => done(undefined);
+			const cancel = () => done({ ok: false, error: "cancelled" });
 			this.pending.add(cancel);
-			const timeout = setTimeout(() => done(undefined), TIMEOUT_MS);
+			const timeout = setTimeout(() => done({ ok: false, error: "pi-subagents did not answer" }), TIMEOUT_MS);
 			timeout.unref?.();
 			off = this.bus.on(`${REPLY_PREFIX}${requestId}`, (reply) => {
-				const r = reply as { success?: boolean; data?: unknown };
-				done(r?.success ? r.data : undefined);
+				const r = reply as { success?: boolean; data?: unknown; error?: { message?: unknown } };
+				if (r?.success) done({ ok: true, data: r.data });
+				else done({ ok: false, error: typeof r?.error?.message === "string" ? r.error.message : "failed" });
 			});
-			this.bus.emit(REQUEST_CHANNEL, { version: 1, requestId, method, params: {} });
+			this.bus.emit(REQUEST_CHANNEL, { version: 1, requestId, method, params });
 		});
 	}
 }

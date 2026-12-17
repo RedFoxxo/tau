@@ -17,7 +17,7 @@ export function keysContent(kit: Kit, config: TauConfig): string[] {
 	return [
 		heading("Dock"),
 		row("Alt+V", `Dock size: compact → normal → full (now ${config.dockSize})`),
-		row("Alt+A", "Live agent inspector: what each subagent is doing"),
+		row("Alt+A", "Agent inspector: every subagent, its steps; steer and stop"),
 		"",
 		heading("Chat"),
 		row("Ctrl+O", "Expand or collapse tool output and memory details"),

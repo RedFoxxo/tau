@@ -145,18 +145,37 @@ test("an unfinished list never times out", () => {
 	assert.match(dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain).join("\n"), /0\/1/);
 });
 
-test("agents: one line per running subagent with its goal, time and tokens", () => {
-	const agents = [
-		{ key: "1", agent: "scout", role: "scout", goal: "Research pi rendering hooks", startedAt: 1_000_000 - 83_000, tokens: 12_400 },
-		{ key: "2", agent: "researcher", goal: "x".repeat(300) },
-	];
-	const d = new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => agents, now: () => 1_000_000 });
-	const lines = d.render(90).map(plain);
-	const at = lines.findIndex((l) => /agents/.test(l));
-	assert.match(lines[at]!, /^ {2}agents {3}\S+ {1,2}scout · Research pi rendering hooks · 1:23 · 12k tok +alt\+a inspect$/u);
-	assert.match(lines[at + 1]!, /^ {11}\S+ {1,2}researcher · x+…$/u);
-	for (const l of lines) assert.ok(visibleWidth(l) <= 90);
+const twoWorkers = [
+	{ key: "1", agent: "worker", task: "Add the ms365 confirm list and bump plugin versions", model: "sonnet-5-5", startedAt: 1_000_000 - 32_000, tokens: 2_000, now: { tool: "read", target: "plugins/microsoft365/hooks/confirm-tools.json" } },
+	{ key: "2", agent: "worker", task: "Wire pounce tools into omp approvals", model: "sonnet-5-5", startedAt: 1_000_000 - 32_000, tokens: 3_000, now: { tool: "bash", target: "cd /repo && cargo test --manifest-path launcher/Cargo.toml" } },
+	{ key: "3", agent: "scout", task: "Map the \x1b[31mfleet\x1b[0m inspector", model: "haiku-5-5", startedAt: 1_000_000 - 95_000 },
+];
+const agentRows = (width: number, agents: unknown[] = twoWorkers) =>
+	new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => agents as never, now: () => 1_000_000 })
+		.render(width)
+		.map(plain)
+		.filter((l) => /worker|scout/.test(l));
+
+test("agents: one row each, in columns: task, what it does now, model, time, tokens", () => {
+	const [a, b, c] = agentRows(150);
+	assert.match(a!, /^ {2}agents {3}\S+ {1,2}worker +Add the ms365 confirm list.* +⠋ reading confirm-tools\.json +sonnet-5-5 +0:32 +2k +alt\+a inspect$/u);
+	assert.match(b!, /⠋ running cargo test --manifest-path/u, "a command without its cd prefix");
+	assert.match(c!, /scout +Map the fleet inspector +⠋ thinking… +haiku-5-5 +1:35/u, "no tool now: thinking; no control codes");
+	for (const col of ["sonnet", "0:32"]) assert.equal(a!.indexOf(col), b!.indexOf(col), `${col} lines up`);
+	assert.equal(a!.indexOf("⠋"), c!.indexOf("⠋"), "the activity column lines up");
 	assert.deepEqual(new TauDock(fakeTheme(), { config: () => defaultConfig(), statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => [], now: () => 1 }).render(90), [], "none running: no section");
+});
+
+test("agents on a narrower screen: tokens go first, then the model, then the task; name, now and time stay", () => {
+	const at110 = agentRows(110)[0]!;
+	assert.match(at110, /sonnet-5-5 +0:32 +2k$/u, "everything fits; the hint needs a wider screen");
+	const at84 = agentRows(84)[0]!;
+	assert.match(at84, /Add the.*sonnet-5-5 +0:32$/u, "no tokens");
+	const at78 = agentRows(78)[0]!;
+	assert.ok(/Add the.*⠋ reading confirm.* +0:32$/u.test(at78) && !/sonnet/.test(at78), `no model: ${at78}`);
+	const at62 = agentRows(62)[0]!;
+	assert.match(at62, /worker +⠋ reading confirm-tools\.json +0:32$/u);
+	for (const width of [150, 110, 84, 62, 40]) for (const l of agentRows(width)) assert.ok(visibleWidth(l) <= width, `@${width}: ${l}`);
 });
 
 const sized = (dockSize: "compact" | "normal" | "full", agents: unknown[], todos?: Todo[]) => {
@@ -192,13 +211,14 @@ test("dock size compact: one line per section", () => {
 	assert.match(lines[1]!, /agents .*6 · scout 0:10 · worker 0:20 · scout 0:30/u);
 });
 
-test("the agents section says how to inspect them, at the right edge, and gives way on narrow screens", () => {
+test("the agents section says how to inspect them at the right edge, only when there is room", () => {
 	const agents = [{ key: "1", agent: "scout", startedAt: 1_000_000 - 21_000 }];
-	for (const size of ["normal", "compact", "full"] as const) {
-		const first = sized(size, agents).find((l) => /agents/.test(l))!;
-		assert.match(first, /scout .*0:21.* {2,}alt\+a inspect$/u, size);
-		assert.equal(visibleWidth(first), 120, `${size}: right-aligned`);
-	}
+	const compact = sized("compact", agents).find((l) => /agents/.test(l))!;
+	assert.match(compact, /scout .*0:21.* {2,}alt\+a inspect$/u);
+	assert.equal(visibleWidth(compact), 120, "right-aligned");
+	const wide = agentRows(140, agents)[0]!;
+	assert.match(wide, /scout .*0:21 {3,}alt\+a inspect$/u);
+	assert.equal(visibleWidth(wide), 140);
 	const config = defaultConfig();
 	const narrow = new TauDock(fakeTheme(), { config: () => config, statuses: () => new Map(), tasks: () => undefined, todos: () => undefined, agents: () => agents as never, now: () => 1_000_000 }).render(30).map(plain);
 	assert.ok(!narrow.some((l) => /alt\+a/.test(l)), "no room: no hint");

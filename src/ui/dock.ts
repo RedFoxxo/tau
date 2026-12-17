@@ -18,8 +18,8 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { DockSize, TauConfig } from "../core/config.ts";
 import { formatClock, formatDuration } from "../core/format.ts";
+import { oneLine } from "../core/text.ts";
 import { isService, servicePort, type BgTask } from "../integrations/bgtasks.ts";
-import type { RunningAgent } from "../integrations/subagents.ts";
 import { todoView, type Todo, type TodoView } from "../integrations/todos.ts";
 import { slimBar } from "./bar.ts";
 import { getKit, type Kit } from "./design.ts";
@@ -34,10 +34,24 @@ export interface DockDeps {
 	readonly todos: () => readonly Todo[] | undefined;
 	/** When the list became all done (Date.now()), 0 if it was already done when restored. Without it the dock times from when it first sees the list done. */
 	readonly todosDoneAt?: () => number | undefined;
-	/** Running subagents from pi-subagents, or undefined when it is not connected. */
-	readonly agents?: () => readonly RunningAgent[] | undefined;
+	/** Running subagents (Tau's fleet, or pi-subagents' fleet entries), or undefined when it is not connected. */
+	readonly agents?: () => readonly DockAgent[] | undefined;
 	/** Wall clock (Date.now). */
 	readonly now: () => number;
+}
+
+/** A running subagent, as the dock shows it. */
+export interface DockAgent {
+	readonly key: string;
+	readonly agent: string;
+	/** The job the main agent gave it. */
+	readonly task?: string;
+	readonly model?: string;
+	readonly startedAt?: number;
+	readonly tokens?: number;
+	/** The tool it is running now, and on what. */
+	readonly now?: { readonly tool: string; readonly target?: string };
+	readonly state?: "queued" | "running" | "paused";
 }
 
 /** Statuses Tau already shows itself: timestamp-pi's cache countdown. */
@@ -81,8 +95,9 @@ export class TauDock {
 		const view = todos ? todoView(todos, size === "full" ? Number.POSITIVE_INFINITY : 3) : undefined;
 		const todosShown = view !== undefined && this.todosStillShown(view, todoKey, now);
 		const agents = this.deps.agents?.() ?? [];
-		// Running agents tick once a second like tasks.
-		const agentKey = agents.map((a) => `${a.key}:${a.goal ?? ""}:${a.tokens ?? ""}:${a.startedAt !== undefined ? Math.floor((now - a.startedAt) / 1_000) : ""}`).join(",");
+		// Running agents tick once a second like tasks; their spinners turn at the footer's pace.
+		const frame = agents.length > 0 && size !== "compact" ? Math.floor(now / SPIN_MS) : -1;
+		const agentKey = agents.map((a) => `${a.key}:${a.task ?? ""}:${a.model ?? ""}:${a.state ?? ""}:${a.now?.tool ?? ""}:${a.now?.target ?? ""}:${a.tokens ?? ""}:${a.startedAt !== undefined ? Math.floor((now - a.startedAt) / 1_000) : ""}`).join(",") + `|${frame}`;
 		const key = `${width}|${size}|${config.preset}|${config.icons}|${items.join("\u0001")}|${taskKey}|${todoKey}|${todosShown}|${agentKey}`;
 		if (key === this.cacheKey) return this.cached;
 		this.cacheKey = key;
@@ -91,7 +106,7 @@ export class TauDock {
 		const label = (name: string) => kit.paint.dim(name.padEnd(LABEL_WIDTH));
 		const blocks: string[][] = [];
 		if (view && todosShown) blocks.push(todoLines(kit, view, width, label, size));
-		if (agents.length > 0) blocks.push(agentLines(kit, agents, now, width, label, size));
+		if (agents.length > 0) blocks.push(agentLines(kit, agents, now, width, label, size, frame));
 		const lines: string[] = [];
 		if (shown.length > 0) {
 			const row = shown.map((t) => taskItem(kit, t, now)).join(ITEM_GAP);
@@ -126,36 +141,84 @@ const LABEL_WIDTH = 9;
 const MAX_AGENTS = 4;
 
 /**
- *   agents   ◆ scout · Research pi rendering hooks · 1:23 · 12k tok
- *            ◆ researcher · Research subscription limits · 0:41 · 8k tok
- *            +2 more
+ *   agents   🤖 worker   Add the ms365 confirm list…   ⠋ reading confirm-tools.json   sonnet-5-5   0:32   2k
+ *            🤖 worker   Wire pounce tools into omp…   ⠋ running cargo test           sonnet-5-5   0:32   3k
+ *
+ * One line per agent, in columns. When the line gets short, tokens go first,
+ * then the model, then the task; the name, what it does now and its time stay.
  */
-function agentLines(kit: Kit, agents: readonly RunningAgent[], now: number, width: number, label: (name: string) => string, size: DockSize): string[] {
+function agentLines(kit: Kit, agents: readonly DockAgent[], now: number, width: number, label: (name: string) => string, size: DockSize, frame: number): string[] {
 	const { paint, icons, gap } = kit;
 	const pad = INDENT + " ".repeat(LABEL_WIDTH);
 	if (size === "compact") {
 		// agents   🤖 6 · scout 0:10 · worker 0:20 · scout 0:30 …
-		const each = agents.map((a) => `${paint.muted(a.role ?? a.agent)}${a.startedAt !== undefined ? ` ${paint.dim(formatClock(Math.max(0, now - a.startedAt)))}` : ""}`);
+		const each = agents.map((a) => `${paint.muted(oneLine(a.agent))}${a.startedAt !== undefined ? ` ${paint.dim(formatClock(Math.max(0, now - a.startedAt)))}` : ""}`);
 		return [withHint(kit, fit(`${INDENT}${label("agents")}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.muted(String(agents.length))}${paint.dim(" · ")}${each.join(paint.dim(" · "))}`, width), width)];
 	}
 	const max = size === "full" ? agents.length : MAX_AGENTS;
-	const lines = agents.slice(0, max).map((a, i) => {
-		const who = a.role ?? a.agent;
-		const facts = [
-			a.startedAt !== undefined ? formatClock(Math.max(0, now - a.startedAt)) : "",
-			a.tokens !== undefined ? `${compactTokens(a.tokens)} tok` : "",
-		].filter(Boolean);
-		const tail = facts.length > 0 ? paint.dim(` · ${facts.join(" · ")}`) : "";
-		const head = `${i === 0 ? `${INDENT}${label("agents")}` : pad}${paint.secondary(icons.agent)}${gap(icons.agent)}${paint.muted(who)}`;
-		if (!a.goal) return fit(`${head}${tail}`, width);
-		// The goal gives way first, so the time and tokens stay visible.
-		const room = width - visibleWidth(head) - visibleWidth(tail) - 3;
-		const goal = room >= 8 ? (visibleWidth(a.goal) > room ? truncateToWidth(a.goal, room, "…") : a.goal) : "";
-		return fit(`${head}${goal ? `${paint.dim(" · ")}${paint.muted(goal)}` : ""}${tail}`, width);
+	const shown = agents.slice(0, max);
+	const spin = (kit.iconSet === "ascii" ? ["-", "\\", "|", "/"] : SPIN)[Math.max(0, frame) % (kit.iconSet === "ascii" ? 4 : SPIN.length)]!;
+	// The hint takes room from every row only on wide screens, so the columns stay aligned.
+	const hint = width >= 130 ? INSPECT_HINT.length + 3 : 0;
+	const room = width - hint;
+	const head = (i: number) => `${i === 0 ? `${INDENT}${label("agents")}` : pad}${paint.secondary(icons.agent)}${gap(icons.agent)}`;
+	const nameW = Math.max(...shown.map((a) => visibleWidth(a.agent)));
+	const modelW = Math.min(16, Math.max(0, ...shown.map((a) => visibleWidth(a.model ?? ""))));
+	const tokens = shown.map((a) => (a.tokens !== undefined ? compactTokens(a.tokens) : ""));
+	const tokW = Math.max(0, ...tokens.map((t) => t.length));
+	const fixed = visibleWidth(head(0)) + nameW + 2 + TIME_W;
+	let showTokens = tokW > 0;
+	let showModel = modelW > 0;
+	let showTask = shown.some((a) => a.task);
+	const need = () => fixed + 2 + NOW_MIN + (showTask ? 2 + TASK_MIN : 0) + (showModel ? 2 + modelW : 0) + (showTokens ? 2 + tokW : 0);
+	if (need() > room) showTokens = false;
+	if (need() > room) showModel = false;
+	if (need() > room) showTask = false;
+	const flex = room - fixed - 2 - (showTask ? 2 : 0) - (showModel ? 2 + modelW : 0) - (showTokens ? 2 + tokW : 0);
+	const taskW = showTask ? Math.max(TASK_MIN, Math.floor(flex * 0.5)) : 0;
+	const nowW = Math.max(4, flex - taskW);
+	const lines = shown.map((a, i) => {
+		const cells = [
+			`${head(i)}${padTo(paint.muted(oneLine(a.agent)), nameW)}`,
+			showTask ? padTo(paint.dim(clip(oneLine(a.task ?? ""), taskW)), taskW) : undefined,
+			padTo(activity(kit, a, spin, nowW), nowW),
+			showModel ? padTo(paint.dim(clip(oneLine(a.model ?? ""), modelW)), modelW) : undefined,
+			padTo(paint.muted(a.startedAt !== undefined ? formatClock(Math.max(0, now - a.startedAt)) : ""), TIME_W, true),
+			showTokens ? padTo(paint.dim(tokens[i]!), tokW, true) : undefined,
+		];
+		return fit(cells.filter((c) => c !== undefined).join("  "), room);
 	});
 	if (agents.length > max) lines.push(`${pad}${paint.dim(`+${agents.length - max} more`)}`);
-	lines[0] = withHint(kit, lines[0]!, width);
+	if (hint > 0) lines[0] = `${lines[0]}${" ".repeat(Math.max(3, width - visibleWidth(lines[0]!) - INSPECT_HINT.length))}${paint.dim(INSPECT_HINT)}`;
 	return lines;
+}
+
+const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const SPIN_MS = 80;
+const TIME_W = 5;
+const NOW_MIN = 22;
+const TASK_MIN = 16;
+const VERBS: Record<string, string> = { bash: "running", read: "reading", edit: "editing", write: "writing", grep: "searching", find: "finding", ls: "listing" };
+
+/** "⠋ reading confirm-tools.json", "⠋ thinking…", "queued". */
+function activity(kit: Kit, a: DockAgent, spin: string, width: number): string {
+	const { paint } = kit;
+	if (a.state === "queued") return paint.dim("queued");
+	if (a.state === "paused") return paint.warning("paused");
+	if (!a.now) return paint.dim(`${spin} thinking…`);
+	const verb = VERBS[a.now.tool] ?? oneLine(a.now.tool);
+	const target = a.now.target ? oneLine(a.now.target.replace(/^cd \S+ && /, "")) : "";
+	const what = target.includes("/") && a.now.tool !== "bash" ? (target.split("/").pop() ?? target) : target;
+	return `${paint.accent(spin)} ${paint.muted(verb)}${what ? ` ${paint.text(clip(what, Math.max(1, width - visibleWidth(verb) - 3)))}` : ""}`;
+}
+
+function clip(text: string, width: number): string {
+	return visibleWidth(text) > width ? truncateToWidth(text, width, "…") : text;
+}
+
+function padTo(text: string, width: number, right = false): string {
+	const pad = " ".repeat(Math.max(0, width - visibleWidth(text)));
+	return right ? pad + text : text + pad;
 }
 
 const INSPECT_HINT = "alt+a inspect";

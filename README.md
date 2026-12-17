@@ -131,7 +131,10 @@ attention, **pink** something broke. Grey is detail.
 Everything that comes and goes sits above the box. It takes no space when
 there's nothing to show.
 
-- **agents:** running subagents from pi-subagents: role, goal, time, tokens.
+- **agents:** running subagents, one row each: the task it was given, what it's
+  doing now (`⠋ reading confirm-tools.json`, `⠋ running cargo test`), model,
+  time and tokens, in aligned columns. On a narrow screen tokens go first, then
+  the model, then the task; the name, what it's doing and its time stay.
 - **todos:** the todo list from rpiv-todo, as a progress bar, what's in
   progress and what's next. A finished list shows "all done" for a minute, then
   leaves.
@@ -143,6 +146,25 @@ there's nothing to show.
 Alt+V cycles the dock between compact (one line per section), normal (a few
 lines and `+n more`) and full (everything).
 
+### Agent inspector (Alt+A)
+
+Every subagent of the session, live and recently finished, in one panel:
+
+- **The list:** status (spinner, ✓, ✗), agent, task, provider, model, thinking
+  level, time, context used and cost. A narrow window drops the provider, the
+  thinking level, the context bar, then the model.
+- **The selected agent:** its task, `provider / model · thinking · window`, and
+  one line of numbers (in, out, cached, tools, turns, time, cost).
+- **What it did, as steps:** each thinking note, then the tool calls under it
+  folded into one line (`▸ 4 commands  fleet.js, rpc.js  ✓`). Failures always
+  open with their error. What the agent says reads as text, and its final
+  report shows as a short summary (checks, commands, changed files, risks)
+  instead of raw JSON. `x` shows every call, `t` hides the thinking.
+- **Remote controls:** `s` sends the agent a message (Tab: deliver now or when
+  it would finish), `D` stops it after a confirmation. Tau only asks;
+  pi-subagents does it, and its answer shows in the panel.
+
+The steps come from each agent's own pi session file, read as it grows.
 ### Transcript
 
 - **Headers:** `you · 18:19` above your messages, `claude · 18:19 · 12.4s`
@@ -166,7 +188,7 @@ lines and `+n more`) and full (everything).
 | Key or command | Effect |
 |---|---|
 | `Alt+V` | Dock size: compact → normal → full |
-| `Alt+A` | Live agent inspector (pi-subagents' `/subagents-fleet`) |
+| `Alt+A` | Agent inspector: every subagent, its numbers and steps; steer and stop |
 | `Ctrl+O` | Expand or collapse tool output, compaction summary and memory steps |
 | click a tool row | Expand or collapse that row only |
 | `Esc Esc` | Stop the answer (one Esc when the setting is off) |
@@ -203,7 +225,7 @@ Tau reads these extensions when they're loaded and stays quiet when they're not:
 |---|---|---|
 | pi-background-tasks | Jobs and servers in the dock and footer | Its host interface |
 | rpiv-todo | The todo list in the dock | Its session entries and tool results |
-| pi-subagents | Running agents in the dock, Alt+A inspector | Its in-process event-bus RPC |
+| pi-subagents | Running agents in the dock, the Alt+A inspector | Its event-bus RPC (`status`, `cost`, `steer`, `stop`, `interrupt`), the `subagent` tool's progress, each child's pi session file |
 | pi-observational-memory | Memory steps on Ctrl+O, the compaction marker | Its session entries and settings |
 
 ## Claude subscription limits
