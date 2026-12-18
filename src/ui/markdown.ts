@@ -100,6 +100,22 @@ function findClosingFence(lines: readonly string[], from: number, opener: string
  * on top (with the language at its right edge) and one at the bottom.
  */
 function codeBlock(code: string, lang: string | undefined, width: number, style: MarkdownStyle): string[] {
+	// A streamed answer is restyled on every chunk; closed blocks come out the same each time.
+	let cache = codeBlocks.get(style);
+	if (!cache) codeBlocks.set(style, (cache = new Map()));
+	const key = `${width}\0${lang ?? ""}\0${code}`;
+	const hit = cache.get(key);
+	if (hit) return hit;
+	const built = buildCodeBlock(code, lang, width, style);
+	if (cache.size >= CODE_BLOCK_CACHE) cache.clear();
+	cache.set(key, built);
+	return built;
+}
+
+const CODE_BLOCK_CACHE = 64;
+const codeBlocks = new WeakMap<MarkdownStyle, Map<string, string[]>>();
+
+function buildCodeBlock(code: string, lang: string | undefined, width: number, style: MarkdownStyle): string[] {
 	const inner = Math.max(4, width - 2);
 	const row = (content: string) => {
 		const pad = Math.max(0, inner - visibleWidth(content));

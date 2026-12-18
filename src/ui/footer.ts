@@ -162,12 +162,12 @@ export class TauFooter {
 const COMET_DRIFT = 30;
 
 /**
- * While waiting, the footer redraws this often: the same pace as the Working
- * comet. A footer redraw costs ~12 µs; smoothness is set by frames per breath.
+ * While waiting, the footer redraws this often. Every redraw re-renders the whole screen
+ * tree, so it stays slow: 12 frames still make a smooth enough 3 s breath for a quiet dot.
  */
-export const WAIT_TICK_MS = 80;
-/** One slow breath of the waiting dot, in WAIT_TICK_MS frames (~3 s): at most ~8% of the fade per step. */
-const WAIT_BREATH = 38;
+export const WAIT_TICK_MS = 250;
+/** One slow breath of the waiting dot, in WAIT_TICK_MS frames (3 s). */
+const WAIT_BREATH = 12;
 /** Shades in one breath, more than its steps need, so no step is skipped or doubled. */
 const WAIT_SHADES = 32;
 
