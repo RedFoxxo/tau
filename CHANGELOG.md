@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
 ### Changed
 
 - Full dock size folds the finished todos into one line (`✓ 13 done`) and
