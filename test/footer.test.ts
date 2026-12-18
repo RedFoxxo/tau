@@ -4,6 +4,7 @@ import { THEME_IDS } from "../src/themes/catalogue.ts";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { defaultConfig } from "../src/core/config.ts";
 import { footerFor, liveState } from "./fixtures.ts";
+import { WAIT_TICK_MS } from "../src/ui/footer.ts";
 
 test("every line is exactly the requested width", () => {
 	for (const preset of THEME_IDS) {
@@ -219,6 +220,17 @@ test("idle with agents or jobs running: Waiting, its dot breathing, the word und
 		assert.equal(plain(at(0)[1]!), plain(at(1_500)[1]!), "same text");
 		assert.notEqual(at(0)[1], at(1_500)[1], "half a breath later the dot is another colour");
 	}
+});
+
+test("the waiting dot breathes smoothly: a new shade on every redraw, as often as the working spinner", () => {
+	assert.ok(WAIT_TICK_MS <= 80, `redraws at least every 80 ms (${WAIT_TICK_MS} ms)`);
+	const state = liveState();
+	state.recap = { jobs: 0, services: 0, agents: 1 };
+	const dot = (ms: number) => footerFor(state, defaultConfig(), () => ms).render(170)[1]!;
+	// Every redraw over a whole 3 s breath, except where the breath turns: a new colour each time.
+	let same = 0;
+	for (let ms = 0; ms < 3_000; ms += WAIT_TICK_MS) if (dot(ms) === dot(ms + WAIT_TICK_MS)) same++;
+	assert.ok(same <= 4, `${same} redraws in a breath left the dot as it was`);
 });
 
 test("a running agent does not make Working say Waiting", () => {

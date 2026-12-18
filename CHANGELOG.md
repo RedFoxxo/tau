@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Waiting dot breathes smoothly: the footer redraws every 75 ms while
+  waiting, like the working spinner, instead of 4 times a second.
+
 ## [1.3.1] - 2026-12-18
 
 ### Changed

@@ -402,8 +402,8 @@ Rendering runs on pi's interactive path, so Tau treats every frame as a budget:
    branch comes from pi's watcher, and running subagents' session files are
    read once a second, outside rendering.
 6. A timer runs **only while something is running**: at the spinner's pace
-   while the agent works, 4 Hz while the Waiting dot breathes, 1 Hz for the
-   cache countdown. Pulsing tool icons reuse those frames.
+   while the agent works (80 ms), every 75 ms while the Waiting dot breathes,
+   1 Hz for the cache countdown. Pulsing tool icons reuse those frames.
 7. The provider stream handler exists **only while a response waits** for it,
    so pi emits no extra event per streamed chunk.
 
