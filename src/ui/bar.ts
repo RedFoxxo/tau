@@ -10,14 +10,11 @@
 // The same gradient as the editor box, so the bar belongs to it. The fill's end
 // shifts to amber and pink as the level rises; the track stays quiet.
 
-import { colorToOklch, oklchColor } from "@earendil-works/pi-tui";
 import { barCells, type Cell } from "../core/context.ts";
 import type { Level } from "../core/format.ts";
 import type { Kit } from "./design.ts";
 
 const BAND = "\u{1CD33}"; // BLOCK OCTANT-3456: the middle half of the cell
-/** How far the in-progress cells fade from the fill's last colour towards the track. */
-const ACTIVE_FADE = 0.5;
 // A half-filled cell is drawn whole: a half-width band would leave an empty
 // gap before the track, which reads as a break in a band this thick.
 const GLYPH: Record<Cell, string> = { full: BAND, half: BAND, empty: BAND, marker: "┃" };
@@ -72,13 +69,10 @@ export function todoBar(kit: Kit, counts: { readonly done: number; readonly acti
 	const activeText = glyph("active").repeat(activeCells);
 	const leftText = glyph("left").repeat(Math.max(0, cells - doneCells - activeCells));
 	const ramp = fx.ramp(Math.max(2, doneCells), fx.palette.cyan, fx.palette.violet);
-	// In progress: the fill's last colour, half faded towards the track (same hue), so it reads
-	// as "partly filled" next to the done cells instead of a pale band of its own.
-	const { l, c, h } = colorToOklch(fx.palette.violet);
-	const half = oklchColor(l + (colorToOklch(fx.palette.track).l - l) * ACTIVE_FADE, c * (1 - ACTIVE_FADE / 2), h);
+	// In progress: the theme's mid grey, neutral between the coloured done cells and the track.
 	return {
 		plain: doneText + activeText + leftText,
-		styled: `${doneCells > 0 ? fx.paintRamp(doneText, ramp, 0) : ""}${activeCells > 0 ? fx.fg(half, activeText) : ""}${leftText ? fx.fg(fx.palette.track, leftText) : ""}`,
+		styled: `${doneCells > 0 ? fx.paintRamp(doneText, ramp, 0) : ""}${activeCells > 0 ? fx.fg(fx.palette.dim, activeText) : ""}${leftText ? fx.fg(fx.palette.track, leftText) : ""}`,
 	};
 }
 

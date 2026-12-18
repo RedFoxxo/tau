@@ -31,9 +31,9 @@ test("todo bar: the in-progress cells have their own colour, distinct from the f
 	const activeColour = colours[10]!;
 	assert.equal(colours.slice(10, 15).every((c) => c === activeColour), true, "one still colour for the in-progress cells");
 	assert.ok(!colours.slice(0, 10).includes(activeColour) && colours[15] !== activeColour);
-	// The fill's last colour, half faded: same hue, between it and the track, never paler than the fill.
+	// A neutral mid grey: no hue of its own, clearly brighter than the empty track.
 	const oklch = (c: string) => colorToOklch(rgbColor(...(c.split(";").map(Number) as [number, number, number])));
-	const [last, now, left] = [oklch(colours[9]!), oklch(activeColour), oklch(colours[15]!)];
-	assert.ok(Math.abs(last.h - now.h) < 8, `same hue as the fill's end (${last.h} vs ${now.h})`);
-	assert.ok(now.l < last.l && now.l > left.l, "between the fill and the track");
+	const [now, left] = [oklch(activeColour), oklch(colours[15]!)];
+	assert.ok(now.c < 0.06, `a grey, not a colour (chroma ${now.c})`);
+	assert.ok(now.l - left.l > 0.1, "clearly apart from the track");
 });

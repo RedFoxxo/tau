@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The todo bar's in-progress cells are the theme's mid grey: neutral between
+  the coloured done cells and the empty track.
+
 ## [1.3.0] - 2026-12-18
 
 ### Changed
