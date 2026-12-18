@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-18
+
 Fixes from a review against pi 1.10.
 
 - Security: control codes in model-written text (tool arguments, todo
