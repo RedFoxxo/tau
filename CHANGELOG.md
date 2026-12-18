@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-18
+
 Themes, a dock that says what is going on, and subagents that report
 properly.
 
