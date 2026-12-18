@@ -165,11 +165,11 @@ export class SessionLog {
 			this.stats.turns++;
 			for (const part of content) {
 				if (part.type === "thinking" && typeof part.thinking === "string" && part.thinking.trim()) {
-					this.steps.push({ kind: "thinking", text: part.thinking.trim() });
+					this.steps.push({ kind: "thinking", text: part.thinking.trim().slice(0, MAX_STEP_TEXT) });
 				} else if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
-					this.steps.push({ kind: "text", text: part.text.trim() });
+					this.steps.push({ kind: "text", text: part.text.trim().slice(0, MAX_STEP_TEXT) });
 				} else if (part.type === "toolCall" && typeof part.name === "string") {
-					const args = part.arguments && typeof part.arguments === "object" ? (part.arguments as Record<string, unknown>) : {};
+					const args = capArgs(part.arguments);
 					// The name is drawn as is in places, so it loses any control codes here.
 					const step: ToolStep = { kind: "tool", id: String(part.id ?? `call-${this.stats.tools}`), name: stripControl(part.name).replace(/\s+/g, " ").trim() || "tool", args };
 					this.steps.push(step);
@@ -189,4 +189,15 @@ export class SessionLog {
 			this.tools.delete(step.id); // done: nothing will update it again
 		}
 	}
+}
+
+/** Steps are kept for every subagent of a session; a long file written by a tool call is not kept whole. */
+const MAX_STEP_TEXT = 8_000;
+const MAX_ARG_TEXT = 2_000;
+
+function capArgs(raw: unknown): Record<string, unknown> {
+	if (!raw || typeof raw !== "object") return {};
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(raw)) out[key] = typeof value === "string" && value.length > MAX_ARG_TEXT ? value.slice(0, MAX_ARG_TEXT) : value;
+	return out;
 }

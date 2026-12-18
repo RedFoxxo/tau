@@ -241,3 +241,16 @@ test("a character split across two reads stays whole", () => {
 	log.read();
 	assert.equal(log.stats.task, "café ✓");
 });
+
+test("the session log keeps a capped copy of large texts and tool arguments", () => {
+	const dir = mkdtempSync(join(tmpdir(), "tau-log-"));
+	const path = join(dir, "session.jsonl");
+	const big = "x".repeat(50_000);
+	writeFileSync(path, `${JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "text", text: big }, { type: "toolCall", id: "w", name: "write", arguments: { path: "a.ts", content: big } }] } })}\n`);
+	const log = new SessionLog(path);
+	log.read();
+	const text = log.steps.find((s) => s.kind === "text");
+	const tool = log.steps.find((s) => s.kind === "tool");
+	assert.ok(text && text.kind === "text" && text.text.length <= 8_000);
+	assert.ok(tool && tool.kind === "tool" && (tool.args.content as string).length <= 2_000 && tool.args.path === "a.ts");
+});
