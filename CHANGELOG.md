@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- pi-subagents' notices in the chat ("worker needs attention", results,
+  supervisor asks) are compact Tau rows instead of padded bands; click or
+  Ctrl+O shows their text. Tau reuses pi-subagents' own parsing and falls back
+  to its block on anything unexpected.
+
 Themes.
 
 - 19 themes, each with a dark and a light half: Tau's own neon ones (nova,

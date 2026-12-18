@@ -194,6 +194,10 @@ The steps come from each agent's own pi session file, read as it grows.
   (`✓ 3ms · 22 lines`). Calls in a row are drawn together. Click a row to
   open its output right under it; Ctrl+O opens all of them. Which tools get
   which icon: [Tool rows](#-tool-rows).
+- **Subagent notices:** pi-subagents' messages in the chat ("worker needs
+  attention", results, supervisor asks) become compact rows like tool rows,
+  the status word in its colour. Click one, or press Ctrl+O, to read what the
+  main agent received.
 - **Compaction:** pi's compaction block becomes a quiet divider line. Click it,
   or press Ctrl+O, to read the summary.
 - **Memory:** pi-observational-memory's steps are hidden in the chat. With
@@ -277,7 +281,7 @@ widgets where Tau shows the same thing.
 |---|---|
 | pi-background-tasks | Jobs and servers in the dock and the footer (its own footer status is hidden) |
 | rpiv-todo | The todo list in the dock |
-| pi-subagents | Running agents in the dock, and the Alt+A inspector (without the TUI, Alt+A opens its `/subagents-fleet`) |
+| pi-subagents | Running agents in the dock, the Alt+A inspector (without the TUI, Alt+A opens its `/subagents-fleet`), and its notices in the chat as compact rows |
 | pi-observational-memory | Memory steps on Ctrl+O, and the compaction marker |
 
 How Tau reads each one is under [How Tau touches pi](#-how-tau-touches-pi).
@@ -330,7 +334,7 @@ stored by Tau.
 
 Most of Tau uses pi's extension API: custom header, footer and editor, widgets,
 Markdown transformers, tool and entry renderers, shortcuts, commands and
-events. Three things have no API, so Tau reaches into pi's internals, each
+events. Four things have no API, so Tau reaches into pi's internals, each
 guarded so that pi's own behaviour returns if pi changes them:
 
 - **The compaction block** (`CompactionSummaryMessageComponent`). Its drawing is
@@ -340,6 +344,12 @@ guarded so that pi's own behaviour returns if pi changes them:
   seem to open upwards. Tau pauses the follow so the row stays put; pi then
   shows its "Jump to latest message". pi's public `scrollBy` can't pause the
   follow while the view is at the end, so the private call stays.
+- **pi-subagents' notices** (`ExtensionRunner`'s renderer lookup). pi gives a
+  message type to the first extension that registers a renderer for it, and
+  has no way to wrap another extension's renderer. For pi-subagents' types
+  only, Tau calls pi-subagents' own renderer, reads what it parsed (the
+  headline and the text) and draws a Tau row instead. Anything unexpected, or
+  Tau switched off, shows pi-subagents' own block.
 - **The system prompt** (`ctx.getSystemPrompt()`). The startup header lists the
   context files (AGENTS.md and the like) by reading the `path="…"` attributes
   the prompt embeds, plus the `SYSTEM.md` / `APPEND_SYSTEM.md` files that exist.

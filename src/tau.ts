@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CompactionSummaryMessageComponent, estimateTokens, getAgentDir, highlightCode, keyText, SettingsManager, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { CompactionSummaryMessageComponent, estimateTokens, ExtensionRunner, getAgentDir, getMarkdownTheme, highlightCode, keyText, SettingsManager, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Markdown, MouseRegion, Spacer, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { applySetting, defaultConfig, loadConfig, nextDockSize, saveConfig, type TauConfig } from "./core/config.ts";
 import { type CacheClock, cacheState, nextCacheClock } from "./core/cache.ts";
@@ -33,6 +33,7 @@ import { TauFooter, WAIT_TICK_MS } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
 import { styleMarkdown, userHeader, type MarkdownStyle } from "./ui/markdown.ts";
 import { compactToolRenderer, ToolGroups } from "./ui/tools.ts";
+import { installNoticeHook, noticeView, NoticeRow, type NoticeHook } from "./ui/notices.ts";
 import { clockTime, TURN_END_ENTRY, TURN_ENTRY, turnDurations, TurnHeaderComponent, type TurnData } from "./ui/turns.ts";
 import { openKeys } from "./ui/keys.ts";
 import { openInspector } from "./ui/inspector.ts";
@@ -610,9 +611,20 @@ export default function tau(pi: ExtensionAPI) {
 	const compactionHook = installCompactionHook();
 	compactionHook.current = styleCompaction;
 
+	// pi-subagents' notices as Tau rows (ui/notices.ts); its own block while Tau is off.
+	const styleNotice: NoticeHook["current"] = (component, source, options, theme) => {
+		if (!config.enabled) return undefined;
+		const view = noticeView(component);
+		if (!view) return undefined;
+		return new NoticeRow(view, () => getKit(theme, config.preset, config.icons), options.expanded, source, getMarkdownTheme(), keyText("app.tools.expand") || "click");
+	};
+	const noticeHook = installNoticeHook((ExtensionRunner as unknown as { prototype?: Record<string | symbol, unknown> } | undefined)?.prototype);
+	noticeHook.current = styleNotice;
+
 	pi.on("session_shutdown", () => {
 		disposed = true;
 		if (compactionHook.current === styleCompaction) compactionHook.current = undefined;
+		if (noticeHook.current === styleNotice) noticeHook.current = undefined;
 		stopUsagePolling();
 		stopTicker();
 		stopStreamListener();

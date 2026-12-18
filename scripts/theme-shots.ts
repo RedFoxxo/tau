@@ -14,6 +14,7 @@ import { getKit } from "../src/ui/design.ts";
 import { TauDock } from "../src/ui/dock.ts";
 import { TauEditor } from "../src/ui/editor.ts";
 import { TauFooter } from "../src/ui/footer.ts";
+import { NoticeRow } from "../src/ui/notices.ts";
 import { toolRow, toolStatus } from "../src/ui/tools.ts";
 import { liveState } from "../test/fixtures.ts";
 
@@ -60,6 +61,10 @@ function scene(def: ThemeDef, theme: PiTheme): string[] {
 	lines.push(toolRow(kit, "read", "src/ui/dock.ts", toolStatus(kit, { isPartial: false, isError: false, durationMs: 4, lines: 333 }), WIDTH));
 	lines.push(toolRow(kit, "edit", "src/ui/dock.ts · 2 edits", toolStatus(kit, { isPartial: false, isError: false, durationMs: 12 }), WIDTH));
 	lines.push(toolRow(kit, "bash", "npm test", toolStatus(kit, { isPartial: true, isError: false }), WIDTH, false, 600));
+	lines.push("");
+	// A pi-subagents notice, as Tau draws it.
+	const notice = { kind: "attention", headline: ["worker ", { status: "needs attention" }], body: "Which branch should I use?" };
+	lines.push(...new NoticeRow(notice, () => kit, false, {}, {} as never, "ctrl+o").render(WIDTH));
 	lines.push("");
 
 	const now = 1_000_000;
