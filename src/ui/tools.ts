@@ -12,6 +12,7 @@ import type { Theme, ToolRendererResolver, ToolRenderers } from "@earendil-works
 import { Container, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { formatDuration, shortenPath } from "../core/format.ts";
 import type { IconSet } from "../core/config.ts";
+import { oneLine } from "../core/text.ts";
 import type { Kit } from "./design.ts";
 
 const NAME_WIDTH = 6;
@@ -20,8 +21,12 @@ const INDENT = " ";
 
 type Args = Record<string, unknown>;
 
-/** What the call does, in a few words: the command, the file, the query. */
+/** What the call does, in a few words: the command, the file, the query. Control codes in model-written arguments are removed. */
 export function toolSummary(toolName: string, args: Args | undefined, cwd: string, home: string | undefined): string {
+	return oneLine(summarize(toolName, args, cwd, home));
+}
+
+function summarize(toolName: string, args: Args | undefined, cwd: string, home: string | undefined): string {
 	const a = args ?? {};
 	const str = (key: string) => (typeof a[key] === "string" ? (a[key] as string) : undefined);
 	const path = (p: string) => {
@@ -119,6 +124,8 @@ export function toolIcon(iconSet: IconSet, toolName: string): string {
 /** One row: the tool's icon (cyan while open), tool name, summary (cut to fit), status on the right edge. */
 export function toolRow(kit: Kit, name: string, summary: string, status: string, width: number, expanded = false): string {
 	const { paint } = kit;
+	name = oneLine(name);
+	summary = oneLine(summary);
 	const icon = toolIcon(kit.iconSet, name);
 	// The same space after every icon, so tool names line up from row to row.
 	const space = kit.iconSet === "nerd" ? "  " : " ";

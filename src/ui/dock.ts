@@ -252,11 +252,11 @@ function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string
 	if (size === "compact") {
 		// todos    ━━━━━── 3/9 · ● What is in progress
 		const now = view.active[0] ?? view.next[0];
-		if (now) lines[0] = fit(`${lines[0]}${paint.dim(" · ")}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(now.subject)}`, width);
+		if (now) lines[0] = fit(`${lines[0]}${paint.dim(" · ")}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(oneLine(now.subject))}`, width);
 		return lines;
 	}
-	for (const t of view.active) lines.push(fit(`${pad}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(t.subject)}`, width));
-	for (const t of view.next) lines.push(fit(`${pad}${paint.dim(icons.todoPending)}${gap(icons.todoPending)}${paint.muted(t.subject)}`, width));
+	for (const t of view.active) lines.push(fit(`${pad}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(oneLine(t.subject))}`, width));
+	for (const t of view.next) lines.push(fit(`${pad}${paint.dim(icons.todoPending)}${gap(icons.todoPending)}${paint.muted(oneLine(t.subject))}`, width));
 	if (view.more > 0) lines.push(`${pad}${paint.dim(`+${view.more} more`)}`);
 	return lines;
 }
@@ -316,8 +316,8 @@ const NAME_MAX = 28;
 
 /** The task's name, or the first words of its command. */
 export function shortName(task: BgTask): string {
-	const raw = (task.name ?? task.command).replace(/\s+/g, " ").trim();
-	return raw.length > NAME_MAX ? `${raw.slice(0, NAME_MAX - 1)}…` : raw;
+	const chars = [...oneLine(task.name ?? task.command)];
+	return chars.length > NAME_MAX ? `${chars.slice(0, NAME_MAX - 1).join("")}…` : chars.join("");
 }
 
 /** Status texts worth showing, one per item, newlines flattened. */

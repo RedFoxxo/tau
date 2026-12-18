@@ -6,6 +6,7 @@
 
 import type { Component } from "@earendil-works/pi-tui";
 import { formatDuration } from "../core/format.ts";
+import { oneLine } from "../core/text.ts";
 import type { MemoryEvent } from "../integrations/memory.ts";
 import { brandIcon, type Kit } from "./design.ts";
 import { memoryLines } from "./memory.ts";
@@ -35,7 +36,7 @@ export function turnHeader(kit: Kit, turn: TurnData, durationMs: number | undefi
 	const { paint } = kit;
 	const icon = brandIcon(kit.iconSet, turn.provider, turn.model ?? "");
 	const took = durationMs !== undefined ? ` · ${durationMs < 1_000 ? `${(durationMs / 1_000).toFixed(1)}s` : formatDuration(durationMs)}` : "";
-	return ` ${paint.secondary(icon)}  ${paint.secondary(modelLabel(turn.model))}${paint.dim(` · ${clockTime(turn.at)}${took}`)}`;
+	return ` ${paint.secondary(icon)}  ${paint.secondary(oneLine(modelLabel(turn.model)))}${paint.dim(` · ${clockTime(turn.at)}${took}`)}`;
 }
 
 /** Durations by run start, from saved end entries (session replay). */
