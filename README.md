@@ -25,7 +25,7 @@ receives stays exactly as pi sends it.
 ## Requirements
 
 - **pi** 1.10 or later, in interactive (TUI) mode. In print or RPC mode Tau
-  stays out of the way.
+  stays out of the way: it writes nothing to the session and polls nothing.
 - **A Nerd Font** for the default icons (for example JetBrainsMono Nerd Font).
   Without one, switch to `unicode` or `ascii` icons in `/tau`.
 - **A terminal with Unicode 16 glyphs and true colour** for the bar and
@@ -199,6 +199,11 @@ The steps come from each agent's own pi session file, read as it grows.
 | `/tau perf` · `/tau perf off` | Start render timing (run again for a report) · stop it |
 | `/hotkeys` | All of pi's keys, Tau's under "Extensions" |
 
+`Ctrl+O` is pi's default for expanding; `/tau keys` shows whatever you bound to
+`app.tools.expand`. On Windows and WSL pi binds `Alt+V` to pasting an image
+(`app.clipboard.pasteImage`), which clashes with the dock size key there. Tau
+registers it anyway; rebind one of them in pi's `keybindings.json`.
+
 ## Settings
 
 `/tau` opens a searchable settings panel. Changes save to `~/.pi/agent/tau.json`,
@@ -254,7 +259,7 @@ stored by Tau.
 
 Most of Tau uses pi's extension API: custom header, footer and editor, widgets,
 Markdown transformers, tool and entry renderers, shortcuts, commands and
-events. Two things have no API, so Tau reaches into pi's internals, each
+events. Three things have no API, so Tau reaches into pi's internals, each
 guarded so that pi's own behaviour returns if pi changes them:
 
 - **The compaction block** (`CompactionSummaryMessageComponent`). Its drawing is
@@ -262,7 +267,25 @@ guarded so that pi's own behaviour returns if pi changes them:
 - **Scrolling when a tool row opens** (`getPrimaryScrollView`). In pi's
   fullscreen view the bottom stays pinned, so a row in the upper half would
   seem to open upwards. Tau pauses the follow so the row stays put; pi then
-  shows its "Jump to latest message".
+  shows its "Jump to latest message". pi's public `scrollBy` can't pause the
+  follow while the view is at the end, so the private call stays.
+- **The system prompt** (`ctx.getSystemPrompt()`). The startup header lists the
+  context files (AGENTS.md and the like) by reading the `path="…"` attributes
+  the prompt embeds, plus the `SYSTEM.md` / `APPEND_SYSTEM.md` files that exist.
+  pi offers no list of them at session start. A prompt without such
+  attributes just lists fewer files.
+
+Tau also reads other packages' private formats, listed under *Works with*:
+rpiv-todo's `todo` tool and `rpiv-todo-state` entries, and
+pi-observational-memory's `om.*` session entries (Tau registers entry renderers
+for them to fold them into the answer header), its settings key and its
+commands and tools.
+
+Tau saves two custom entries per answer in your session file: `tau.turn`
+(the answer header's start time and model, written before the first assistant
+message) and `tau.turn.end` (its duration). They are not sent to the model and
+are shown only by Tau. Nothing is written in print, RPC or subagent runs.
+If another extension has set its own editor, Tau keeps that editor and warns.
 
 pi also has fixed behaviour Tau can't change: an empty line above every tool
 row group and custom entry, the "Session compacted N times" note after a
@@ -273,13 +296,19 @@ reload, and the blue background of your messages (your pi theme's
 
 Rendering runs on pi's interactive path, so Tau treats every frame as a budget:
 
-1. Components return the **same array** when nothing changed; pi then skips them.
+1. The footer, dock and header return the **same array** when nothing changed;
+   pi then skips them. The editor and tool rows are rebuilt per frame (they
+   follow the cursor, the clock and the group they belong to).
 2. The per-token hot path (`message_update`) **only records a timestamp**.
 3. Usage totals are **incremental**, never re-summed from the session per frame.
 4. Layout is measured on **plain text**; styling is applied last.
-5. **No subprocesses or file reads** while rendering. The git branch comes from
-   pi's watcher.
-6. A 1 Hz timer runs **only while something is running**.
+5. **No subprocesses or file reads** while rendering the footer. The git
+   branch comes from pi's watcher. (The dock reads a running subagent's session
+   file when its data changes.)
+6. A 1 Hz timer runs **only while something is running** (4 Hz while the
+   Waiting dot breathes).
+7. The provider stream handler exists **only while a response waits** for it,
+   so pi emits no extra event per streamed chunk.
 
 `npm run bench` on a 140-column footer:
 
@@ -305,7 +334,13 @@ naive footer, 500-message session              6.67 µs/render
 
 ## Development
 
+Clone the repository first: `link-pi`, `bench` and `preview` are development
+scripts and are not part of the installed package. Install TypeScript and the
+Node types with `npm install`; the pi packages come from your local pi
+(`link-pi`), not from npm.
+
 ```bash
+npm install         # typescript and @types/node
 npm run link-pi     # symlink pi's packages from your local pi install (no download)
 npm run check       # typecheck + tests
 npm run bench       # render benchmark

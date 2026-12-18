@@ -4,6 +4,14 @@
   "description": "τ = 2π. A fast, cohesive terminal workspace for the pi coding agent.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RedFoxxo/tau.git"
+  },
+  "homepage": "https://github.com/RedFoxxo/tau#readme",
+  "bugs": {
+    "url": "https://github.com/RedFoxxo/tau/issues"
+  },
   "keywords": [
     "pi-package",
     "pi",
@@ -27,8 +35,8 @@
     "check": "npm run typecheck && npm test"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-tui": "*"
+    "@earendil-works/pi-coding-agent": ">=1.10.0",
+    "@earendil-works/pi-tui": ">=1.10.0"
   },
   "pi": {
     "extensions": [
@@ -37,5 +45,9 @@
   },
   "engines": {
     "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": ">=22.18.0",
+    "typescript": ">=5.8.0"
   }
 }

@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+Fixes from a review against pi 1.10.
+
+- Security: control codes in model-written text (tool arguments, todo
+  subjects, background task names, memory items) are removed before drawing,
+  so a prompt-injected escape sequence can't reach the terminal.
+- Print, RPC and subagent runs: Tau no longer writes `tau.turn` entries to the
+  session or polls the usage endpoint there.
+- The footer cost counts what pi's own footer counts: `usage` entries (cache
+  warming, `pi.appendUsage`), tool results with usage (subagents) and
+  compaction and branch summaries.
+- Repeated messages ("continue") show their own send time.
+- `/tree` navigation regroups the tool rows of the new branch; a compaction
+  re-measures the context overhead; finished background jobs leave the dock on
+  time; the limit reset countdown moves by the minute.
+- Limit windows keep their own reading time, so an older window can't overwrite
+  a fresher one.
+- Speed: pi no longer emits an async event per streamed chunk for Tau; closed
+  code blocks are not highlighted again on every chunk; the Waiting dot redraws
+  at 4 fps instead of 12.5; hidden footer segments no longer cost per-chunk work;
+  subagent logs keep capped copies of long texts.
+- Alt+A without the inspector falls back to `/subagents-fleet` only when
+  pi-subagents is loaded. Another extension's editor is kept, with a warning.
+- `/tau keys` shows your expand key.
+- `peerDependencies` need pi 1.10 or later; `typescript` and `@types/node` are
+  declared as devDependencies; the package has repository metadata.
+- README: the three pi internals Tau uses, the entries it saves, the Alt+V
+  clash on Windows and WSL.
+
 ## [1.1.0] - 2026-12-17
 
 See what your agents are doing: Tau's own agent inspector, richer agent rows
