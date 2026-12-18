@@ -43,12 +43,39 @@ export function slimBar(kit: Kit, percent: number, cells: number, level: Level, 
 		const g = glyphs[cell];
 		if (cell === "marker") styled += marker(g);
 		else if (cell === "empty") styled += track(g);
-		else styled += fx && ramp ? fx.paintRamp(g, ramp, i++) : fill(g);
+		else styled += fx.paintRamp(g, ramp, i++);
 	}
 	return { plain, styled };
 }
 
+/**
+ * The todo bar: what is done in the fill's gradient, what is in progress in
+ * one still, bright colour, then the track for what is left.
+ *
+ *   =========~~.........   8 done · 1 in progress · 8 left, in 20 cells (ascii)
+ *
+ * Started or finished work always gets a cell, even 1 of 40, and the
+ * in-progress cells are never pushed off the end.
+ */
+export function todoBar(kit: Kit, counts: { readonly done: number; readonly active: number; readonly total: number }, cells: number): Bar {
+	const { fx } = kit;
+	const { done, active, total } = counts;
+	const cellsFor = (n: number) => (n <= 0 || total <= 0 ? 0 : Math.max(1, Math.round((n / total) * cells)));
+	const activeCells = Math.min(cells, cellsFor(active));
+	const doneCells = Math.min(cells - activeCells, cellsFor(done));
+	const ascii = kit.lines.h === "-";
+	const glyph = (kind: "done" | "active" | "left") => (ascii ? { done: "=", active: "~", left: "." }[kind] : BAND);
+	const doneText = glyph("done").repeat(doneCells);
+	const activeText = glyph("active").repeat(activeCells);
+	const leftText = glyph("left").repeat(Math.max(0, cells - doneCells - activeCells));
+	const ramp = fx.ramp(Math.max(2, doneCells), fx.palette.cyan, fx.palette.violet);
+	return {
+		plain: doneText + activeText + leftText,
+		styled: `${doneCells > 0 ? fx.paintRamp(doneText, ramp, 0) : ""}${activeCells > 0 ? fx.fg(fx.palette.glow, activeText) : ""}${leftText ? fx.fg(fx.palette.track, leftText) : ""}`,
+	};
+}
+
 function levelColor(kit: Kit, level: Level) {
-	const p = kit.fx!.palette;
+	const p = kit.fx.palette;
 	return level === "ok" ? p.violet : level === "warn" ? p.amber : p.pink;
 }

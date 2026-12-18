@@ -94,11 +94,37 @@ test("todos: a progress line, what is in progress, the next ones, the rest count
 		{ id: 6, subject: "Shimmer", status: "pending" },
 	];
 	const lines = dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain);
-	assert.match(lines[0]!, /^ {2}todos {4}[𜴳🯦]+ 1\/6$/u);
+	assert.match(lines[0]!, /^ {2}todos {4}[𜴳🯦]+ 1\/6 · 1 active$/u, "how many are in progress, beside the count");
 	assert.match(lines[1]!, /^ {11}● Agents in the dock$/);
 	assert.match(lines[2]!, /^ {11}○ Todos in the dock$/);
-	assert.match(lines[5]!, /^ {11}\+1 more$/);
+	assert.match(lines[5]!, /^ {11}\+1 more · 1 done +alt\+v all$/, "what is hidden, and how to see it all");
 	assert.equal(lines.at(-1), "");
+});
+
+test("todos: only finished ones hidden still say how many and how to see them", () => {
+	const todos: Todo[] = [
+		{ id: 1, subject: "Scaffold", status: "completed" },
+		{ id: 2, subject: "Bar", status: "in_progress" },
+	];
+	const lines = dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain);
+	assert.match(lines[2]!, /^ {11}1 done +alt\+v all$/);
+	const open: Todo[] = [{ id: 1, subject: "Bar", status: "in_progress" }];
+	assert.ok(!dock(new Map(), defaultConfig(), undefined, 1_000_000, open).render(100).map(plain).some((l) => /alt\+v/.test(l)), "nothing hidden, no hint");
+});
+
+test("todos: an open list with nothing in progress says so, or that it waits on agents", () => {
+	const todos: Todo[] = [
+		{ id: 1, subject: "Scaffold", status: "completed" },
+		{ id: 2, subject: "Check the workers", status: "pending" },
+	];
+	const idle = dock(new Map(), defaultConfig(), undefined, 1_000_000, todos).render(100).map(plain);
+	assert.match(idle[0]!, /1\/2 · nothing in progress$/);
+	const waiting = sized("normal", sixAgents, todos);
+	assert.match(waiting[0]!, /1\/2 · waiting on 6 agents$/);
+	const compact = sized("compact", [], todos).filter((l) => l.trim() !== "");
+	assert.match(compact[0]!, /1\/2 · nothing in progress · ○ Check the workers$/u, "the next one keeps its pending mark");
+	const busy = dock(new Map(), defaultConfig(), undefined, 1_000_000, [{ id: 1, subject: "x", status: "in_progress" }]).render(100).map(plain);
+	assert.ok(!/nothing in progress/.test(busy[0]!));
 });
 
 test("todos and tasks are separate blocks with a blank line between them", () => {
@@ -197,17 +223,21 @@ test("dock size normal: four agents and '+2 more'", () => {
 	assert.ok(lines.some((l) => /\+2 more/.test(l)));
 });
 
-test("dock size full: every agent and every todo, no '+n more'", () => {
+test("dock size full: every agent, and the whole checklist in list order, no '+n more'", () => {
 	const lines = sized("full", sixAgents, manyTodos);
 	assert.equal(lines.filter((l) => /scout|worker/.test(l)).length, 6);
 	assert.equal(lines.filter((l) => /Later \d/.test(l)).length, 6);
-	assert.ok(!lines.some((l) => /more$/.test(l)));
+	assert.ok(!lines.some((l) => /more$|alt\+v all/.test(l)));
+	assert.match(lines[1]!, /^ {11}\u{f42e} +Done one$/u, "finished todos stay, in their place (oct-check)");
+	assert.match(lines[2]!, /^ {11}● Now doing$/u);
+	assert.match(lines[3]!, /^ {11}○ Later 1$/u);
+	assert.match(lines[8]!, /^ {11}○ Later 6$/u);
 });
 
 test("dock size compact: one line per section", () => {
 	const lines = sized("compact", sixAgents, manyTodos).filter((l) => l.trim() !== "");
 	assert.equal(lines.length, 2, lines.join("\n"));
-	assert.match(lines[0]!, /todos .* 1\/8 · \S+ Now doing$/u);
+	assert.match(lines[0]!, /todos .* 1\/8 · 1 active · \S+ Now doing$/u);
 	assert.match(lines[1]!, /agents .*6 · scout 0:10 · worker 0:20 · scout 0:30/u);
 });
 

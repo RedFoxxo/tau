@@ -21,7 +21,7 @@ import { formatClock, formatDuration } from "../core/format.ts";
 import { oneLine } from "../core/text.ts";
 import { isService, servicePort, type BgTask } from "../integrations/bgtasks.ts";
 import { todoView, type Todo, type TodoView } from "../integrations/todos.ts";
-import { slimBar } from "./bar.ts";
+import { todoBar } from "./bar.ts";
 import { getKit, type Kit } from "./design.ts";
 
 export interface DockDeps {
@@ -105,7 +105,7 @@ export class TauDock {
 		const kit = getKit(this.theme, config.preset, config.icons);
 		const label = (name: string) => kit.paint.dim(name.padEnd(LABEL_WIDTH));
 		const blocks: string[][] = [];
-		if (view && todosShown) blocks.push(todoLines(kit, view, width, label, size));
+		if (view && todosShown) blocks.push(todoLines(kit, view, width, label, size, agents.length));
 		if (agents.length > 0) blocks.push(agentLines(kit, agents, now, width, label, size, frame));
 		const lines: string[] = [];
 		if (shown.length > 0) {
@@ -234,30 +234,49 @@ function compactTokens(n: number): string {
 }
 const TODO_BAR = 20;
 
+const ALL_HINT = "alt+v all";
+
 /**
- *   todos    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━── 11/13
- *            ● Agents in the dock, recap           in progress
- *            ○ Todos in the dock                   next up
- *            +2 more
+ * normal:
+ *   todos    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━── 11/13 · 1 active
+ *            ● Agents in the dock, recap
+ *            ○ Todos in the dock
+ *            +2 more · 11 done                         alt+v all
+ *
+ * full: the whole checklist in list order (✓ done, ● in progress, ○ pending).
+ * An open list with nothing in progress says so on its first line ("· nothing
+ * in progress", or "· waiting on 6 agents"), so a list of ○ never looks stuck.
  */
-function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string) => string, size: DockSize): string[] {
+function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string) => string, size: DockSize, agents: number): string[] {
 	const { paint, icons, gap } = kit;
 	const pad = INDENT + " ".repeat(LABEL_WIDTH);
-	const bar = slimBar(kit, (view.done / view.total) * 100, TODO_BAR, "ok");
-	const lines = [fit(`${INDENT}${label("todos")}${bar.styled} ${paint.muted(`${view.done}/${view.total}`)}`, width)];
-	if (view.done === view.total) {
-		lines[0] += ` ${paint.success(icons.done)} ${paint.dim("all done")}`;
-		return lines;
-	}
+	const bar = todoBar(kit, { done: view.done, active: view.active.length, total: view.total }, TODO_BAR);
+	const head = `${INDENT}${label("todos")}${bar.styled} ${paint.muted(`${view.done}/${view.total}`)}`;
+	if (view.done === view.total) return [`${fit(head, width)} ${paint.success(icons.done)} ${paint.dim("all done")}`];
+	const idle = paint.dim(` · ${view.active.length > 0 ? `${view.active.length} active` : agents > 0 ? `waiting on ${agents} agent${agents === 1 ? "" : "s"}` : "nothing in progress"}`);
+	const active = (t: Todo) => `${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(oneLine(t.subject))}`;
+	const pending = (t: Todo) => `${paint.dim(icons.todoPending)}${gap(icons.todoPending)}${paint.muted(oneLine(t.subject))}`;
+	const done = (t: Todo) => `${paint.dim(icons.done)}${gap(icons.done)}${paint.dim(oneLine(t.subject))}`;
 	if (size === "compact") {
-		// todos    ━━━━━── 3/9 · ● What is in progress
-		const now = view.active[0] ?? view.next[0];
-		if (now) lines[0] = fit(`${lines[0]}${paint.dim(" · ")}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(oneLine(now.subject))}`, width);
+		// todos    ━━━━━── 3/9 · ● What is in progress     (or · nothing in progress · ○ Next up)
+		const now = view.active[0];
+		const next = now ? undefined : view.next[0];
+		const item = now ? active(now) : next ? pending(next) : "";
+		return [fit(`${head}${idle}${item ? `${paint.dim(" · ")}${item}` : ""}`, width)];
+	}
+	const lines = [fit(`${head}${idle}`, width)];
+	if (size === "full") {
+		for (const t of view.all) lines.push(fit(`${pad}${t.status === "completed" ? done(t) : t.status === "in_progress" ? active(t) : pending(t)}`, width));
 		return lines;
 	}
-	for (const t of view.active) lines.push(fit(`${pad}${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(oneLine(t.subject))}`, width));
-	for (const t of view.next) lines.push(fit(`${pad}${paint.dim(icons.todoPending)}${gap(icons.todoPending)}${paint.muted(oneLine(t.subject))}`, width));
-	if (view.more > 0) lines.push(`${pad}${paint.dim(`+${view.more} more`)}`);
+	for (const t of view.active) lines.push(fit(`${pad}${active(t)}`, width));
+	for (const t of view.next) lines.push(fit(`${pad}${pending(t)}`, width));
+	const hidden = [view.more > 0 ? `+${view.more} more` : "", view.done > 0 ? `${view.done} done` : ""].filter(Boolean).join(" · ");
+	if (hidden) {
+		const line = `${pad}${paint.dim(hidden)}`;
+		const room = width - visibleWidth(line) - ALL_HINT.length;
+		lines.push(room >= 3 ? `${line}${" ".repeat(room)}${paint.dim(ALL_HINT)}` : fit(line, width));
+	}
 	return lines;
 }
 

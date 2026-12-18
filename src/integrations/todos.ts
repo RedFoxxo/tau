@@ -62,6 +62,8 @@ export interface TodoView {
 	readonly next: readonly Todo[];
 	/** Open todos not shown in `active` or `next`. */
 	readonly more: number;
+	/** Every todo but deleted ones, in list order: the whole checklist. */
+	readonly all: readonly Todo[];
 }
 
 /** What the dock shows: progress, everything in progress, then the next few pending. */
@@ -76,5 +78,6 @@ export function todoView(todos: readonly Todo[], maxNext = 3): TodoView | undefi
 		active,
 		next: pending.slice(0, maxNext),
 		more: Math.max(0, pending.length - maxNext),
+		all: visible,
 	};
 }
