@@ -1,10 +1,10 @@
 // Claude subscription limits (Pro/Max): how much of the 5-hour and 7-day
-// windows is used, from GET https://api.anthropic.com/api/oauth/usage, the
-// endpoint Claude Code's /usage reads (undocumented; read defensively). It is
-// asked for the current model's login, so the reading is always that
-// account's. The anthropic-ratelimit-unified-* response headers are not used:
-// pi does not say which provider a response came from, and other extensions
-// (observational memory's Haiku calls) may use another login.
+// windows is used. Two sources: the anthropic-ratelimit-unified-* headers of
+// every Claude answer (free and live; sorted by organisation through
+// LimitsRouter, since other extensions, such as observational memory's Haiku
+// calls, may use another login), and GET https://api.anthropic.com/api/oauth/usage,
+// the endpoint Claude Code's /usage reads (undocumented; read defensively),
+// asked for the current model's login when no window has a fresh reading.
 //
 // Utilization comes as a percent (0..100).
 
@@ -18,6 +18,8 @@ export interface LimitWindow {
 	readonly used: number;
 	/** Date.now() when the window resets, if known. */
 	readonly resetsAt?: number;
+	/** Date.now() of this window's own reading, when it is older than the `Limits` it sits in. */
+	readonly observedAt?: number;
 }
 
 export interface Limits {
@@ -30,21 +32,17 @@ export const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 export const USAGE_HEADERS = { "anthropic-beta": "oauth-2025-04-20" } as const;
 /** How often the usage endpoint is asked: it is shared with Claude Code, so gently. */
 export const USAGE_POLL_MS = 5 * 60_000;
-/** After an answer, ask again at most this often. */
-export const USAGE_AFTER_ANSWER_MS = 60_000;
 
 /** A tick may come a little early (timers of different windows drift). */
 const TICK_SLACK_MS = 10_000;
 
 /**
  * Whether to ask the usage endpoint now. `lastAskedAt` is shared by all pi
- * windows (see the usage cache): a tick asks when nobody asked in the last
- * ~5 minutes, an answer when nobody asked in the last minute.
+ * windows (see the usage cache): ask when nobody asked in the last ~5 minutes.
  */
-export function usageDue(lastAskedAt: number | undefined, now: number, reason: "tick" | "answer"): boolean {
+export function usageDue(lastAskedAt: number | undefined, now: number): boolean {
 	if (lastAskedAt === undefined) return true;
-	const gap = reason === "tick" ? USAGE_POLL_MS - TICK_SLACK_MS : USAGE_AFTER_ANSWER_MS;
-	return now - lastAskedAt >= gap;
+	return now - lastAskedAt >= USAGE_POLL_MS - TICK_SLACK_MS;
 }
 
 /**
@@ -114,15 +112,24 @@ export function fromAnthropicUsage(json: unknown, now: number): Limits | undefin
 	return windows.length > 0 ? { observedAt: now, windows } : undefined;
 }
 
-/** The newest reading of each window. */
+/** The newest reading of each window (a window keeps its own time when the other reading is newer overall). */
 export function mergeLimits(current: Limits | undefined, next: Limits): Limits {
 	if (!current) return next;
-	const [older, newer] = current.observedAt <= next.observedAt ? [current, next] : [next, current];
+	const observedAt = Math.max(current.observedAt, next.observedAt);
 	const byKey = new Map<WindowKey, LimitWindow>();
-	for (const w of older.windows) byKey.set(w.key, w);
-	for (const w of newer.windows) byKey.set(w.key, w);
+	const at = (limits: Limits, w: LimitWindow) => w.observedAt ?? limits.observedAt;
+	for (const limits of [current, next]) {
+		for (const w of limits.windows) {
+			const known = byKey.get(w.key);
+			if (!known || at(limits, w) >= (known.observedAt ?? current.observedAt)) {
+				const own = at(limits, w);
+				const { observedAt: _drop, ...rest } = w;
+				byKey.set(w.key, own < observedAt ? { ...rest, observedAt: own } : rest);
+			}
+		}
+	}
 	const order: WindowKey[] = ["5h", "7d"];
-	return { observedAt: newer.observedAt, windows: order.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])) };
+	return { observedAt, windows: order.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])) };
 }
 
 /** "5h 34% · 7d 61%"; amber from 80 %, red from 95 %, with the time to reset once nearly full. */

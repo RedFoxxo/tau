@@ -848,7 +848,7 @@ export default function tau(pi: ExtensionAPI) {
 		}
 		const now = Date.now();
 		const fresh = (limitsByProvider.get(provider)?.observedAt ?? 0) > now - USAGE_POLL_MS;
-		if (fresh || now < (shared.pausedUntil ?? 0) || !usageDue(shared.askedAt, now, "tick")) return;
+		if (fresh || now < (shared.pausedUntil ?? 0) || !usageDue(shared.askedAt, now)) return;
 		updateUsageFile(provider, { askedAt: now });
 		try {
 			const token = await ctx.modelRegistry.getApiKeyForProvider(provider);

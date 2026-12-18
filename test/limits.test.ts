@@ -23,7 +23,7 @@ test("merging keeps the newest reading of each window", () => {
 	const newer = { observedAt: 2, windows: [{ key: "5h" as const, used: 20 }] };
 	assert.deepEqual(mergeLimits(older, newer).windows, [
 		{ key: "5h", used: 20 },
-		{ key: "7d", used: 50 },
+		{ key: "7d", used: 50, observedAt: 1 },
 	]);
 	assert.equal(mergeLimits(undefined, newer), newer);
 });
@@ -41,13 +41,23 @@ test("a window whose reset has passed starts again from 0 %", () => {
 	assert.equal(plain(limitsText(kit, limits, NOW)), "5h 0%");
 });
 
-test("the usage endpoint is asked at most once a minute after answers, and on every 5-minute tick", () => {
-	assert.equal(usageDue(undefined, NOW, "answer"), true, "never asked: ask");
-	assert.equal(usageDue(NOW - 30_000, NOW, "answer"), false, "asked 30 s ago: wait");
-	assert.equal(usageDue(NOW - 61_000, NOW, "answer"), true);
-	// Shared by all windows: a tick asks only when no window asked in the last ~5 minutes.
-	assert.equal(usageDue(NOW - 30_000, NOW, "tick"), false, "another window asked 30 s ago");
-	assert.equal(usageDue(NOW - 5 * 60_000, NOW, "tick"), true);
+test("the usage endpoint is asked on every 5-minute tick, shared by all windows", () => {
+	assert.equal(usageDue(undefined, NOW), true, "never asked: ask");
+	assert.equal(usageDue(NOW - 30_000, NOW), false, "another window asked 30 s ago");
+	assert.equal(usageDue(NOW - 5 * 60_000, NOW), true);
+});
+
+test("a stale window never overwrites a fresher one, even when it sits in a newer reading", () => {
+	const fresh = { observedAt: 2_000, windows: [{ key: "5h" as const, used: 50 }, { key: "7d" as const, used: 10 }] };
+	// A later reading that carries only the 7-day window (headers) must keep the 5-hour value of 2 000.
+	const partial = { observedAt: 3_000, windows: [{ key: "7d" as const, used: 11 }] };
+	const merged = mergeLimits(fresh, partial);
+	assert.equal(merged.observedAt, 3_000);
+	assert.deepEqual(merged.windows.map((w) => [w.key, w.used]), [["5h", 50], ["7d", 11]]);
+	// Merging that result with an older poll that has both windows: the poll loses on both.
+	const poll = { observedAt: 2_500, windows: [{ key: "5h" as const, used: 40 }, { key: "7d" as const, used: 9 }] };
+	const again = mergeLimits(merged, poll);
+	assert.deepEqual(again.windows.map((w) => [w.key, w.used]), [["5h", 40], ["7d", 11]]);
 });
 
 test("usage cache shared by all pi windows: one entry per login, last reading, when asked, pause", () => {
