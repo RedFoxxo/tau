@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Full dock size folds the finished todos into one line (`✓ 13 done`) and
+  lists only the open ones, so a long session's checklist stays short.
+- The in-progress cells of the todo bar continue the bar's own colour, half
+  faded, instead of a pale band.
+
 ## [1.2.1] - 2026-12-18
 
 ### Fixed

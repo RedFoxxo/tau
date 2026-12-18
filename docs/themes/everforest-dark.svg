@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="843" height="625" viewBox="0 0 843 625">
 <rect width="100%" height="100%" rx="10" fill="#2d353b"/>
-<rect x="18.0" y="18" width="403.2" height="19" fill="#3a4a4e"/>
-<rect x="421.2" y="18" width="403.2" height="19" fill="#3a4a4e"/>
+<rect x="18.0" y="18" width="445.2" height="19" fill="#3a4a4e"/>
+<rect x="463.2" y="18" width="361.2" height="19" fill="#3a4a4e"/>
 <rect x="34.8" y="94" width="8.4" height="19" fill="#414648"/>
 <rect x="43.2" y="94" width="159.6" height="19" fill="#414648"/>
 <rect x="202.8" y="94" width="604.8" height="19" fill="#414648"/>
@@ -46,12 +46,12 @@
 <rect x="236.4" y="132" width="8.4" height="19" fill="#414648"/>
 <rect x="244.8" y="132" width="562.8" height="19" fill="#414648"/>
 <g font-family="'JetBrains Mono','Cascadia Mono','DejaVu Sans Mono',Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
-<text x="18.0" y="32" fill="#d3c6aa" textLength="403.2" lengthAdjust="spacingAndGlyphs">  Show finished todos when the dock is full size</text>
+<text x="18.0" y="32" fill="#d3c6aa" textLength="445.2" lengthAdjust="spacingAndGlyphs">  Keep the todo list short when the dock is full size</text>
 <text x="34.8" y="70" fill="#d3c6aa" textLength="75.6" lengthAdjust="spacingAndGlyphs">Done. In </text>
 <text x="110.4" y="70" fill="#d699b6" textLength="33.6" lengthAdjust="spacingAndGlyphs">full</text>
-<text x="144.0" y="70" fill="#d3c6aa" textLength="352.8" lengthAdjust="spacingAndGlyphs"> size the dock lists every todo in order; </text>
-<text x="496.8" y="70" fill="#7fbbb3" textLength="117.6" lengthAdjust="spacingAndGlyphs">docs/themes.md</text>
-<text x="614.4" y="70" fill="#d3c6aa" textLength="84.0" lengthAdjust="spacingAndGlyphs"> has more.</text>
+<text x="144.0" y="70" fill="#d3c6aa" textLength="378.0" lengthAdjust="spacingAndGlyphs"> size the finished todos fold into one line; </text>
+<text x="522.0" y="70" fill="#7fbbb3" textLength="117.6" lengthAdjust="spacingAndGlyphs">docs/themes.md</text>
+<text x="639.6" y="70" fill="#d3c6aa" textLength="84.0" lengthAdjust="spacingAndGlyphs"> has more.</text>
 <text x="43.2" y="108" fill="#859289" textLength="159.6" lengthAdjust="spacingAndGlyphs">// 8 of 17 finished</text>
 <text x="43.2" y="127" fill="#e67e80" textLength="42.0" lengthAdjust="spacingAndGlyphs">const</text>
 <text x="93.6" y="127" fill="#7fbbb3" textLength="33.6" lengthAdjust="spacingAndGlyphs">done</text>
@@ -90,7 +90,7 @@
 <text x="102.0" y="260" fill="#9da9a0" textLength="201.6" lengthAdjust="spacingAndGlyphs">src/ui/dock.ts · 2 edits</text>
 <text x="765.6" y="260" fill="#a7c080" textLength="8.4" lengthAdjust="spacingAndGlyphs">✓</text>
 <text x="782.4" y="260" fill="#859289" textLength="33.6" lengthAdjust="spacingAndGlyphs">12ms</text>
-<text x="26.4" y="279" fill="#7fbbb3" textLength="8.4" lengthAdjust="spacingAndGlyphs">›</text>
+<text x="26.4" y="279" fill="#c68ea8" textLength="8.4" lengthAdjust="spacingAndGlyphs">›</text>
 <text x="43.2" y="279" fill="#859289" textLength="50.4" lengthAdjust="spacingAndGlyphs">bash  </text>
 <text x="102.0" y="279" fill="#9da9a0" textLength="67.2" lengthAdjust="spacingAndGlyphs">npm test</text>
 <text x="757.2" y="279" fill="#859289" textLength="58.8" lengthAdjust="spacingAndGlyphs">running</text>
@@ -104,12 +104,12 @@
 <text x="127.2" y="355" fill="#99addd" textLength="8.4" lengthAdjust="spacingAndGlyphs">𜴳</text>
 <text x="135.6" y="355" fill="#bca1d4" textLength="8.4" lengthAdjust="spacingAndGlyphs">𜴳</text>
 <text x="144.0" y="355" fill="#d699b6" textLength="8.4" lengthAdjust="spacingAndGlyphs">𜴳</text>
-<text x="152.4" y="355" fill="#e8f3f1" textLength="42.0" lengthAdjust="spacingAndGlyphs">𜴳𜴳𜴳𜴳𜴳</text>
+<text x="152.4" y="355" fill="#a4788c" textLength="42.0" lengthAdjust="spacingAndGlyphs">𜴳𜴳𜴳𜴳𜴳</text>
 <text x="194.4" y="355" fill="#596462" textLength="84.0" lengthAdjust="spacingAndGlyphs">𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳𜴳</text>
 <text x="286.8" y="355" fill="#9da9a0" textLength="25.2" lengthAdjust="spacingAndGlyphs">1/4</text>
 <text x="312.0" y="355" fill="#859289" textLength="92.4" lengthAdjust="spacingAndGlyphs"> · 1 active</text>
 <text x="110.4" y="374" fill="#7fbbb3" textLength="8.4" lengthAdjust="spacingAndGlyphs">●</text>
-<text x="127.2" y="374" fill="#9da9a0" textLength="260.4" lengthAdjust="spacingAndGlyphs">Show finished todos in the dock</text>
+<text x="127.2" y="374" fill="#9da9a0" textLength="277.2" lengthAdjust="spacingAndGlyphs">Fold finished todos into one line</text>
 <text x="110.4" y="393" fill="#859289" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
 <text x="127.2" y="393" fill="#9da9a0" textLength="243.6" lengthAdjust="spacingAndGlyphs">Pulse the running tool's icon</text>
 <text x="110.4" y="412" fill="#859289" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>

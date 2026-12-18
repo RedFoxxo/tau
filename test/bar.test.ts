@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { colorToOklch, rgbColor, visibleWidth } from "@earendil-works/pi-tui";
 import { todoBar } from "../src/ui/bar.ts";
 import { getKit } from "../src/ui/design.ts";
 import { fakeTheme } from "./fixtures.ts";
@@ -31,4 +31,9 @@ test("todo bar: the in-progress cells have their own colour, distinct from the f
 	const activeColour = colours[10]!;
 	assert.equal(colours.slice(10, 15).every((c) => c === activeColour), true, "one still colour for the in-progress cells");
 	assert.ok(!colours.slice(0, 10).includes(activeColour) && colours[15] !== activeColour);
+	// The fill's last colour, half faded: same hue, between it and the track, never paler than the fill.
+	const oklch = (c: string) => colorToOklch(rgbColor(...(c.split(";").map(Number) as [number, number, number])));
+	const [last, now, left] = [oklch(colours[9]!), oklch(activeColour), oklch(colours[15]!)];
+	assert.ok(Math.abs(last.h - now.h) < 8, `same hue as the fill's end (${last.h} vs ${now.h})`);
+	assert.ok(now.l < last.l && now.l > left.l, "between the fill and the track");
 });

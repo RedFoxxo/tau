@@ -41,9 +41,9 @@ function scene(def: ThemeDef, theme: PiTheme): string[] {
 	const lines: string[] = [];
 
 	// The user's message on its band, then the answer.
-	lines.push(theme.bg("userMessageBg", pad(t("userMessageText", "  Show finished todos when the dock is full size"), WIDTH)));
+	lines.push(theme.bg("userMessageBg", pad(t("userMessageText", "  Keep the todo list short when the dock is full size"), WIDTH)));
 	lines.push("");
-	lines.push(`  ${t("text", "Done. In ")}${t("mdCode", "full")}${t("text", " size the dock lists every todo in order; ")}${t("mdLink", "docs/themes.md")}${t("text", " has more.")}`);
+	lines.push(`  ${t("text", "Done. In ")}${t("mdCode", "full")}${t("text", " size the finished todos fold into one line; ")}${t("mdLink", "docs/themes.md")}${t("text", " has more.")}`);
 	lines.push("");
 	// A code block, coloured by the theme's syntax tokens on Tau's code background.
 	const code = [
@@ -74,7 +74,7 @@ function scene(def: ThemeDef, theme: PiTheme): string[] {
 		tasks: () => undefined,
 		todos: () => [
 			{ id: 1, subject: "Collect the reviews", status: "completed" },
-			{ id: 2, subject: "Show finished todos in the dock", status: "in_progress" },
+			{ id: 2, subject: "Fold finished todos into one line", status: "in_progress" },
 			{ id: 3, subject: "Pulse the running tool's icon", status: "pending" },
 			{ id: 4, subject: "Write the theme catalogue", status: "pending" },
 		],

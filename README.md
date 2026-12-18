@@ -150,7 +150,8 @@ there's nothing to show.
   - The bar shows what's done, what's in progress and what's left, next to
     the count: `8/17 · 1 active`.
   - Below it: what's in progress, what's next, then `+6 more · 8 done`.
-  - In full size, the whole checklist in order, with done ones ticked.
+  - In full size, the finished todos on one line (`✓ 13 done`), then every
+    open one in order.
   - An open list with nothing in progress says so: `· nothing in progress`,
     or `· waiting on 6 agents`.
   - A finished list shows "all done" for a minute, then leaves.

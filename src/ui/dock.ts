@@ -243,7 +243,8 @@ const ALL_HINT = "alt+v all";
  *            ○ Todos in the dock
  *            +2 more · 11 done                         alt+v all
  *
- * full: the whole checklist in list order (✓ done, ● in progress, ○ pending).
+ * full: the finished todos on one line (✓ 13 done), then every open one in
+ * list order (● in progress, ○ pending).
  * An open list with nothing in progress says so on its first line ("· nothing
  * in progress", or "· waiting on 6 agents"), so a list of ○ never looks stuck.
  */
@@ -256,7 +257,6 @@ function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string
 	const idle = paint.dim(` · ${view.active.length > 0 ? `${view.active.length} active` : agents > 0 ? `waiting on ${agents} agent${agents === 1 ? "" : "s"}` : "nothing in progress"}`);
 	const active = (t: Todo) => `${paint.accent(icons.todoActive)}${gap(icons.todoActive)}${paint.muted(oneLine(t.subject))}`;
 	const pending = (t: Todo) => `${paint.dim(icons.todoPending)}${gap(icons.todoPending)}${paint.muted(oneLine(t.subject))}`;
-	const done = (t: Todo) => `${paint.dim(icons.done)}${gap(icons.done)}${paint.dim(oneLine(t.subject))}`;
 	if (size === "compact") {
 		// todos    ━━━━━── 3/9 · ● What is in progress     (or · nothing in progress · ○ Next up)
 		const now = view.active[0];
@@ -266,7 +266,8 @@ function todoLines(kit: Kit, view: TodoView, width: number, label: (name: string
 	}
 	const lines = [fit(`${head}${idle}`, width)];
 	if (size === "full") {
-		for (const t of view.all) lines.push(fit(`${pad}${t.status === "completed" ? done(t) : t.status === "in_progress" ? active(t) : pending(t)}`, width));
+		if (view.done > 0) lines.push(fit(`${pad}${paint.dim(icons.done)}${gap(icons.done)}${paint.dim(`${view.done} done`)}`, width));
+		for (const t of view.all) if (t.status !== "completed") lines.push(fit(`${pad}${t.status === "in_progress" ? active(t) : pending(t)}`, width));
 		return lines;
 	}
 	for (const t of view.active) lines.push(fit(`${pad}${active(t)}`, width));

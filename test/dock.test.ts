@@ -223,12 +223,13 @@ test("dock size normal: four agents and '+2 more'", () => {
 	assert.ok(lines.some((l) => /\+2 more/.test(l)));
 });
 
-test("dock size full: every agent, and the whole checklist in list order, no '+n more'", () => {
-	const lines = sized("full", sixAgents, manyTodos);
+test("dock size full: every agent, the finished todos on one line, every open one in list order, no '+n more'", () => {
+	const lines = sized("full", sixAgents, [...manyTodos, { id: 9, subject: "Done later", status: "completed" }]);
 	assert.equal(lines.filter((l) => /scout|worker/.test(l)).length, 6);
 	assert.equal(lines.filter((l) => /Later \d/.test(l)).length, 6);
 	assert.ok(!lines.some((l) => /more$|alt\+v all/.test(l)));
-	assert.match(lines[1]!, /^ {11}\u{f42e} +Done one$/u, "finished todos stay, in their place (oct-check)");
+	assert.ok(!lines.some((l) => /Done one|Done later/.test(l)), "finished todos are not listed one by one");
+	assert.match(lines[1]!, /^ {11}\u{f42e} +2 done$/u, "they fold into one line (oct-check)");
 	assert.match(lines[2]!, /^ {11}● Now doing$/u);
 	assert.match(lines[3]!, /^ {11}○ Later 1$/u);
 	assert.match(lines[8]!, /^ {11}○ Later 6$/u);
