@@ -604,7 +604,7 @@ export default function tau(pi: ExtensionAPI) {
 		turnAt = config.enabled ? Date.now() : undefined;
 		turnHeaderSaved = false;
 		const now = performance.now();
-		tracker.start(now);
+		if (config.footer.lastRun) tracker.start(now); // hidden segment: no per-chunk bookkeeping
 		state.runStartedAt = now;
 		syncTicker();
 		state.bump();
@@ -622,7 +622,7 @@ export default function tau(pi: ExtensionAPI) {
 	// Hot path: once per streamed chunk. Record a timestamp, nothing more.
 	pi.on("message_update", (event) => {
 		const e = event.assistantMessageEvent;
-		if ((e.type === "text_delta" || e.type === "thinking_delta" || e.type === "toolcall_delta") && e.delta.length > 0) {
+		if (config.footer.lastRun && (e.type === "text_delta" || e.type === "thinking_delta" || e.type === "toolcall_delta") && e.delta.length > 0) {
 			tracker.delta(performance.now());
 		}
 		// Tool rows join their group while the message streams, not only when it ends.
@@ -641,7 +641,7 @@ export default function tau(pi: ExtensionAPI) {
 		}
 		const finished = event.message as { timestamp?: number; content?: Array<{ type?: string; id?: string }> };
 		toolGroups.addMessage(finished.content, { key: String(finished.timestamp ?? "live"), final: true });
-		tracker.messageEnd(performance.now(), message.usage?.output ?? 0);
+		if (config.footer.lastRun) tracker.messageEnd(performance.now(), message.usage?.output ?? 0);
 		state.ledger.add(message.usage);
 		state.cacheClock = nextCacheClock(state.cacheClock, message.usage, Date.now(), longRetention());
 		snapshotContext(ctx);
@@ -1043,7 +1043,7 @@ export default function tau(pi: ExtensionAPI) {
 				.filter((v) => v.startsWith(prefix))
 				.map((v) => ({ value: v, label: v })),
 		handler: async (args, ctx) => {
-				const arg = args.trim().toLowerCase();
+			const arg = args.trim().toLowerCase();
 			if (arg === "") {
 				if (!isTui(ctx)) {
 					ctx.ui.notify("tau: settings need the interactive terminal", "error");
@@ -1054,7 +1054,7 @@ export default function tau(pi: ExtensionAPI) {
 			}
 			if (arg === "keys") {
 				if (!isTui(ctx)) {
-					ctx.ui.notify("tau: Alt+V dock size · Alt+A agent inspector · Ctrl+O expand · /tau settings · /hotkeys all keys", "info");
+					ctx.ui.notify(`tau: Alt+V dock size · Alt+A agent inspector · ${keyText("app.tools.expand")} expand · /tau settings · /hotkeys all keys`, "info");
 					return;
 				}
 				await openKeys(ctx, getConfig);
@@ -1087,7 +1087,6 @@ export default function tau(pi: ExtensionAPI) {
 			ctx.ui.notify("Usage: /tau [on|off|nova|calm|bold|mono|perf|perf off]", "error");
 		},
 	});
-
 }
 
 /**

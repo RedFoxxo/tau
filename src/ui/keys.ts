@@ -2,7 +2,7 @@
 // /hotkeys lists every key (Tau's under "Extensions"); this one adds the
 // commands and what each key does in Tau, with the current dock size.
 
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { keyText, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TauConfig } from "../core/config.ts";
 import { getKit, type Kit } from "./design.ts";
 import { renderPanel } from "./panel.ts";
@@ -10,7 +10,7 @@ import { renderPanel } from "./panel.ts";
 const KEY_WIDTH = 14;
 
 /** The cheatsheet's lines, grouped: dock, chat, run, commands. */
-export function keysContent(kit: Kit, config: TauConfig): string[] {
+export function keysContent(kit: Kit, config: TauConfig, expandKey = "Ctrl+O"): string[] {
 	const { paint } = kit;
 	const heading = (text: string) => paint.secondary(text);
 	const row = (key: string, what: string) => `${paint.accent(key.padEnd(KEY_WIDTH))}${paint.text(what)}`;
@@ -20,7 +20,7 @@ export function keysContent(kit: Kit, config: TauConfig): string[] {
 		row("Alt+A", "Agent inspector: every subagent, its steps; steer and stop"),
 		"",
 		heading("Chat"),
-		row("Ctrl+O", "Expand or collapse tool output and memory details"),
+		row(expandKey, "Expand or collapse tool output and memory details"),
 		row("click", "Expand or collapse one tool row"),
 		"",
 		heading("Run"),
@@ -42,7 +42,7 @@ export async function openKeys(ctx: ExtensionContext, getConfig: () => TauConfig
 				const config = getConfig();
 				const kit = getKit(theme, config.preset, config.icons);
 				const title = `${kit.paint.brand(`${kit.icons.brand} tau`)}${kit.paint.dim(" · keys")}`;
-				return renderPanel([...keysContent(kit, config), "", kit.paint.dim("Any key closes this")], width, title, kit, theme);
+				return renderPanel([...keysContent(kit, config, keyText("app.tools.expand")), "", kit.paint.dim("Any key closes this")], width, title, kit, theme);
 			},
 			handleInput(): void {
 				done();
