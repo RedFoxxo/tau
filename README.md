@@ -134,7 +134,8 @@ Colours have one job each. In nova:
 - grey is detail.
 
 Every theme keeps these jobs with its own colours: its two gradient colours,
-then its green, yellow and red.
+then its okay, warning and error colours. A test keeps the five apart in
+every theme.
 
 ### <img src="docs/icons/dock.svg" width="20" height="20"> Dock
 
