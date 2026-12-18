@@ -9,7 +9,7 @@
 		"borderMuted": "#8a8980",
 		"success": "#6f894e",
 		"error": "#c84053",
-		"warning": "#77713f",
+		"warning": "#cc6d00",
 		"muted": "#716e61",
 		"dim": "#8a8980",
 		"text": "#545464",
@@ -17,7 +17,7 @@
 		"selectedBg": "#d4d4b6",
 		"scrollbarTrack": "#dcd7b0",
 		"scrollbarThumb": "#716e61",
-		"searchMatchBg": "#cdc797",
+		"searchMatchBg": "#e7c684",
 		"searchMatchText": "#545464",
 		"userMessageBg": "#e2dfb9",
 		"userMessageText": "#545464",
@@ -63,6 +63,6 @@
 	"export": {
 		"pageBg": "#f2ecbc",
 		"cardBg": "#eae4b8",
-		"infoBg": "#cdc797"
+		"infoBg": "#e7c684"
 	}
 }

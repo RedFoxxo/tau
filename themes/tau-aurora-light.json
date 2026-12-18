@@ -7,9 +7,9 @@
 		"border": "#3da374",
 		"borderAccent": "#0b8494",
 		"borderMuted": "#92aaa4",
-		"success": "#0f9f5a",
+		"success": "#5a8a00",
 		"error": "#cc2f4a",
-		"warning": "#857a00",
+		"warning": "#b36b00",
 		"muted": "#4f6f68",
 		"dim": "#92aaa4",
 		"text": "#12302a",
@@ -17,7 +17,7 @@
 		"selectedBg": "#c9eadb",
 		"scrollbarTrack": "#d3dfda",
 		"scrollbarThumb": "#4f6f68",
-		"searchMatchBg": "#d1d4ad",
+		"searchMatchBg": "#dfd0ad",
 		"searchMatchText": "#12302a",
 		"userMessageBg": "#dbf2e7",
 		"userMessageText": "#12302a",
@@ -25,7 +25,7 @@
 		"customMessageText": "#4f6f68",
 		"customMessageLabel": "#0b8494",
 		"toolPendingBg": "#e7f1ed",
-		"toolSuccessBg": "#d7f0e4",
+		"toolSuccessBg": "#e0edd9",
 		"toolErrorBg": "#ede3e2",
 		"toolTitle": "#12302a",
 		"toolOutput": "#4f6f68",
@@ -39,7 +39,7 @@
 		"mdQuoteBorder": "#92aaa4",
 		"mdHr": "#92aaa4",
 		"mdListBullet": "#0f9f5a",
-		"toolDiffAdded": "#0f9f5a",
+		"toolDiffAdded": "#5a8a00",
 		"toolDiffRemoved": "#cc2f4a",
 		"toolDiffContext": "#4f6f68",
 		"syntaxComment": "#92aaa4",
@@ -58,11 +58,11 @@
 		"thinkingHigh": "#0b8494",
 		"thinkingXhigh": "#75556b",
 		"thinkingMax": "#cc2f4a",
-		"bashMode": "#0f9f5a"
+		"bashMode": "#5a8a00"
 	},
 	"export": {
 		"pageBg": "#f2fbf7",
 		"cardBg": "#e7f1ed",
-		"infoBg": "#d1d4ad"
+		"infoBg": "#dfd0ad"
 	}
 }

@@ -91,3 +91,33 @@ test("docs/themes.md lists exactly the shipped themes, with a preview of each ha
 	const shots = readdirSync(join(docsDir, "themes")).sort();
 	assert.deepEqual(shots, THEME_IDS.flatMap((id) => [`${id}-dark.svg`, `${id}-light.svg`]).sort());
 });
+
+test("every theme keeps the colour jobs apart: you and what's active, the assistant, okay, needs you, broke", () => {
+	const lab = (c: string) => {
+		const { l, c: ch, h } = colorToOklch(parseColor(c));
+		const r = (h * Math.PI) / 180;
+		return [l, ch * Math.cos(r), ch * Math.sin(r)] as const;
+	};
+	const distance = (a: string, b: string) => {
+		const [x, y] = [lab(a), lab(b)];
+		return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+	};
+	const failures: string[] = [];
+	for (const t of THEMES as readonly ThemeDef[]) {
+		for (const appearance of ["dark", "light"] as const) {
+			const c = t[appearance];
+			const jobs: Record<string, string> = { accent: c.accent, assistant: c.secondary, okay: c.success ?? c.green, "needs you": c.warning ?? c.yellow, broke: c.error ?? c.red };
+			const names = Object.keys(jobs);
+			for (let i = 0; i < names.length; i++) {
+				for (let j = i + 1; j < names.length; j++) {
+					const [a, b] = [names[i]!, names[j]!];
+					// The gradient pair may be soft (quiet themes); every other pair must read apart.
+					const min = a === "accent" && b === "assistant" ? 0.035 : 0.07;
+					const d = distance(jobs[a]!, jobs[b]!);
+					if (d < min) failures.push(`${t.id}-${appearance}: ${a} ~ ${b} (${d.toFixed(3)})`);
+				}
+			}
+		}
+	}
+	assert.deepEqual(failures, []);
+});

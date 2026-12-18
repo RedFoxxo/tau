@@ -177,7 +177,7 @@ Port of [Gruvbox by morhetz](https://github.com/morhetz/gruvbox).
 | | Dark | Light |
 |---|---|---|
 | Terminal background | `#282828` | `#fbf1c7` |
-| Gradient | `#fabd2f` → `#fe8019` | `#b57614` → `#af3a03` |
+| Gradient | `#fe8019` → `#d3869b` | `#af3a03` → `#8f3f71` |
 | pi theme | `tau-gruvbox-dark` | `tau-gruvbox-light` |
 
 <img src="themes/gruvbox-dark.svg" alt="Gruvbox, dark" width="49%"> <img src="themes/gruvbox-light.svg" alt="Gruvbox, light" width="49%">
@@ -219,7 +219,7 @@ Port of [Everforest by sainnhe](https://github.com/sainnhe/everforest).
 | | Dark | Light |
 |---|---|---|
 | Terminal background | `#2d353b` | `#fdf6e3` |
-| Gradient | `#a7c080` → `#83c092` | `#8da101` → `#35a77c` |
+| Gradient | `#7fbbb3` → `#d699b6` | `#3a94c5` → `#df69ba` |
 | pi theme | `tau-everforest-dark` | `tau-everforest-light` |
 
 <img src="themes/everforest-dark.svg" alt="Everforest, dark" width="49%"> <img src="themes/everforest-light.svg" alt="Everforest, light" width="49%">
@@ -263,7 +263,7 @@ Little colour and soft contrast, for long sessions.
 | | Dark | Light |
 |---|---|---|
 | Terminal background | `#1c1f24` | `#eef0f3` |
-| Gradient | `#8fa6c2` → `#a49cbf` | `#5d7493` → `#74699a` |
+| Gradient | `#8fa6c2` → `#ad9cc9` | `#5d7493` → `#7466a8` |
 | pi theme | `tau-fog-dark` | `tau-fog-light` |
 
 <img src="themes/fog-dark.svg" alt="Fog, dark" width="49%"> <img src="themes/fog-light.svg" alt="Fog, light" width="49%">
@@ -275,7 +275,7 @@ Little colour and soft contrast, for long sessions.
 | | Dark | Light |
 |---|---|---|
 | Terminal background | `#1d211e` | `#f1f2ec` |
-| Gradient | `#9fb59a` → `#b8b08d` | `#5b7a55` → `#7d7348` |
+| Gradient | `#9fb59a` → `#b5a0b8` | `#5b7a55` → `#7d6580` |
 | pi theme | `tau-sage-dark` | `tau-sage-light` |
 
 <img src="themes/sage-dark.svg" alt="Sage, dark" width="49%"> <img src="themes/sage-light.svg" alt="Sage, light" width="49%">
@@ -291,7 +291,7 @@ Readability first: every colour clears WCAG AAA (7:1) against its background.
 | | Dark | Light |
 |---|---|---|
 | Terminal background | `#000000` | `#ffffff` |
-| Gradient | `#00e5ff` → `#ffd600` | `#0039c6` → `#8a0094` |
+| Gradient | `#00e5ff` → `#ea80fc` | `#0039c6` → `#8a0094` |
 | pi theme | `tau-contrast-dark` | `tau-contrast-light` |
 
 <img src="themes/contrast-dark.svg" alt="High Contrast, dark" width="49%"> <img src="themes/contrast-light.svg" alt="High Contrast, light" width="49%">
