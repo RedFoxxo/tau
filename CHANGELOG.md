@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-18
+
 ### Fixed
 
 - A running tool's icon breathes calmly in its own colour (full to dimmer and
