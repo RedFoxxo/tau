@@ -139,6 +139,42 @@ test("a background child's session file is found beside the main session, never 
 	assert.equal(f.workers().find((w) => w.agent === "scout")!.provider, "q");
 });
 
+test("a workflow lane finds its own run, session file and cost through the run's status.json", async () => {
+	// pi-subagents 0.90: a parallel workflow runs each lane as its own run. The snapshot names a lane by
+	// its workflow key ("task-1"), and its session lives under the lane's own run id, not the workflow's.
+	const dir = mkdtempSync(join(tmpdir(), "tau-wf-"));
+	const asyncDir = join(dir, "async", "wf-1");
+	mkdirSync(asyncDir, { recursive: true });
+	const sessionOf = (runId: string) => join(dir, "main", runId, "run-0", "session.jsonl");
+	for (const runId of ["lane-a", "lane-b"]) {
+		mkdirSync(join(dir, "main", runId, "run-0"), { recursive: true });
+		writeFileSync(sessionOf(runId), `${JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "t", name: "read", arguments: { path: `src/${runId}.ts` } }] } })}\n`);
+	}
+	writeFileSync(
+		join(asyncDir, "status.json"),
+		JSON.stringify({
+			mode: "workflow",
+			steps: [
+				{ agent: "worker", status: "running", runId: "lane-a", workflowKey: "task-1", sessionFile: sessionOf("lane-a") },
+				{ agent: "worker", status: "running", runId: "lane-b", workflowKey: "task-2", sessionFile: sessionOf("lane-b") },
+			],
+		}),
+	);
+	const costReply = { ok: true as const, data: { children: [{ runId: "lane-b", agent: "worker", usage: { input: 10, output: 2_000, cost: 0.05, turns: 4 } }] } };
+	const { f } = fleet({ call: async (method) => (method === "cost" ? costReply : { ok: true, data: {} }), parentSessionFile: () => join(dir, "main.jsonl") });
+	f.toolStart("c", { tasks: [{ agent: "worker", task: "A" }, { agent: "worker", task: "B" }], async: true });
+	f.toolEnd("c", { details: { mode: "workflow", asyncId: "wf-1", asyncDir } }, false);
+	const lanes = [{ id: "task-1", kind: "step", agent: "worker", state: "running" }, { id: "task-2", kind: "step", agent: "worker", state: "running" }];
+	f.status({ asyncSnapshot: { runs: [{ id: "wf-1", kind: "workflow", state: "running", children: lanes }] } });
+	const [a, b] = f.workers();
+	assert.equal(a!.sessionFile, sessionOf("lane-a"));
+	assert.equal(b!.sessionFile, sessionOf("lane-b"));
+	assert.deepEqual(a!.now, { tool: "read", target: "src/lane-a.ts" }, "what it runs now, from its own session");
+	await new Promise((r) => setTimeout(r, 10)); // the cost read after the launch
+	f.status({ asyncSnapshot: { runs: [{ id: "wf-1", kind: "workflow", state: "complete", children: lanes.map((l) => ({ ...l, state: "complete" })) }] } });
+	assert.equal(f.workers().find((w) => w.childId === "task-2")!.cost, 0.05, "the cost row of the lane's own run");
+});
+
 test("splitModel and targetOf", () => {
 	assert.deepEqual(splitModel("anthropic-team/claude-haiku-5-5:low"), { provider: "anthropic-team", model: "claude-haiku-5-5", effort: "low" });
 	assert.deepEqual(splitModel("llama.cpp/qwen/qwen3-coder"), { provider: "llama.cpp", model: "qwen/qwen3-coder" });

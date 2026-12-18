@@ -10,13 +10,16 @@
 //   - pi-subagents' `cost` RPC: per-child cost and the session file of
 //     background children (asked for on changes, never on a timer);
 //   - each worker's own pi session file (SessionLog): its steps, live usage and
-//     cost, the tool it runs now with its arguments.
+//     cost, the tool it runs now with its arguments;
+//   - a background workflow's `status.json` in its async run directory (named
+//     by the launch result): each lane's own run id and session file, which
+//     the snapshot leaves out (it names a lane by its workflow key).
 //
 // Remote controls (steer, stop) are pi-subagents' own RPC methods; Tau only
 // asks, pi-subagents does the work.
 
-import { existsSync, realpathSync } from "node:fs";
-import { join, sep } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { basename, isAbsolute, join, sep } from "node:path";
 import { stripControl } from "../core/text.ts";
 import { SessionLog } from "./session-log.ts";
 import type { CallResult } from "./subagents.ts";
@@ -71,6 +74,8 @@ export const isLive = (w: { readonly state: WorkerState }) => w.state === "runni
 const KEEP_FINISHED = 30;
 /** Cost is asked for at most this often (it walks run artifacts). */
 const COST_EVERY_MS = 3_000;
+/** A workflow's status.json is read at most this often while a lane still misses its session file. */
+const LANE_READ_EVERY_MS = 3_000;
 
 interface Launch {
 	readonly tasks: ReadonlyArray<{ readonly agent?: string; readonly task?: string }>;
@@ -102,6 +107,15 @@ interface Child {
 	tool?: string;
 	target?: string;
 	sessionFile?: string;
+	/** A workflow lane's own run id (its cost row and session folder are under it). */
+	laneRunId?: string;
+}
+
+/** One lane of a background run, as its status.json records it. */
+interface LaneStep {
+	readonly runId?: string;
+	readonly workflowKey?: string;
+	readonly sessionFile?: string;
 }
 
 export class Fleet {
@@ -119,6 +133,10 @@ export class Fleet {
 	private disposed = false;
 	/** Background children whose conventional session file was not there, and when to look again. */
 	private readonly missing = new Map<string, number>();
+	/** Background runs' async directories, from their launch results (by run id). */
+	private readonly asyncDirs = new Map<string, string>();
+	/** The lanes last read from each run's status.json, and when. */
+	private readonly laneReads = new Map<string, { at: number; steps: readonly LaneStep[] }>();
 
 	constructor(deps: FleetDeps) {
 		this.deps = deps;
@@ -153,6 +171,9 @@ export class Fleet {
 		const details = detailsOf(result);
 		if (details && typeof details.asyncId === "string") {
 			this.asyncLaunch.set(details.asyncId, launch);
+			// Only a directory named after the run: nothing else is ever read from it.
+			const dir = str(details.asyncDir);
+			if (dir && isAbsolute(dir) && basename(dir) === details.asyncId) this.asyncDirs.set(details.asyncId, dir);
 			this.launches.delete(toolCallId);
 			this.askCost();
 			return;
@@ -249,7 +270,11 @@ export class Fleet {
 		this.children.delete(w.key);
 		this.missing.delete(w.key);
 		if (w.sessionFile) this.logs.delete(w.sessionFile);
-		if (w.runId) this.asyncLaunch.delete(w.runId);
+		if (w.runId) {
+			this.asyncLaunch.delete(w.runId);
+			this.asyncDirs.delete(w.runId);
+			this.laneReads.delete(w.runId);
+		}
 	}
 
 	/** The session log of a worker, read up to now; undefined when its session file is unknown. */
@@ -414,6 +439,12 @@ export class Fleet {
 	/** pi-subagents' cost row for a child: same run, same agent, in order. */
 	private costOf(child: Child): CostRow | undefined {
 		if (!child.runId) return undefined;
+		// A workflow lane's row carries the lane's own run id.
+		const laneRunId = child.laneRunId ?? (child.laneRunId = this.laneOf(child)?.runId);
+		if (laneRunId) {
+			const own = this.costRows.find((r) => r?.runId === laneRunId && (r.agent === undefined || r.agent === child.agent));
+			if (own) return own;
+		}
 		const rows = this.costRows.filter((r) => r?.runId === child.runId && (r.agent === undefined || r.agent === child.agent));
 		return rows.length <= 1 ? rows[0] : rows[child.index ?? 0];
 	}
@@ -423,6 +454,9 @@ export class Fleet {
 		const fromCost = str(this.costOf(child)?.sessionFile);
 		if (fromCost) return (child.sessionFile = fromCost);
 		if (!child.background || !child.runId) return undefined;
+		const lane = this.laneOf(child);
+		if (lane?.runId) child.laneRunId = lane.runId;
+		if (lane?.sessionFile) return (child.sessionFile = lane.sessionFile);
 		// Not a documented path: pi-subagents (0.90) writes a background child's session
 		// to "<main session file without .jsonl>/<run id>/run-<index>/session.jsonl".
 		// Used only until the cost report names the file, and only inside that folder.
@@ -441,6 +475,20 @@ export class Fleet {
 		}
 		this.missing.delete(child.key);
 		return (child.sessionFile = guess);
+	}
+
+	/** A background lane's record in its run's status.json; undefined when the run has none or it does not list the lane. */
+	private laneOf(child: Child): LaneStep | undefined {
+		if (!child.background || !child.runId || !child.childId) return undefined;
+		const dir = this.asyncDirs.get(child.runId);
+		if (!dir) return undefined;
+		const now = this.deps.now();
+		let read = this.laneReads.get(child.runId);
+		if (!read || (now - read.at >= LANE_READ_EVERY_MS && read.steps.some((s) => !s.sessionFile || !s.runId))) {
+			read = { at: now, steps: readLanes(dir) ?? read?.steps ?? [] };
+			this.laneReads.set(child.runId, read);
+		}
+		return read.steps.find((s) => s.workflowKey === child.childId) ?? read.steps.find((s) => s.runId === child.childId);
 	}
 
 	private toWorker(child: Child): Worker {
@@ -505,6 +553,7 @@ export class Fleet {
 interface Details {
 	runId?: unknown;
 	asyncId?: unknown;
+	asyncDir?: unknown;
 	progress?: ProgressRow[];
 	results?: ResultRow[];
 }
@@ -574,6 +623,25 @@ const num = (v: unknown): number | undefined => (typeof v === "number" && Number
 const sum = (a: unknown, b: unknown): number | undefined => (num(a) === undefined && num(b) === undefined ? undefined : (num(a) ?? 0) + (num(b) ?? 0));
 const sumN = (a: number | undefined, b: number | undefined): number | undefined => sum(a, b);
 const isTerminal = (s: WorkerState) => s !== "running" && s !== "queued";
+
+/** The lanes of a background run from its status.json; undefined when it cannot be read (yet). */
+function readLanes(dir: string): LaneStep[] | undefined {
+	try {
+		const steps = (JSON.parse(readFileSync(join(dir, "status.json"), "utf8")) as { steps?: unknown }).steps;
+		if (!Array.isArray(steps)) return undefined;
+		return steps.map((raw) => {
+			const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+			const file = str(s.sessionFile);
+			return {
+				...(str(s.runId) ? { runId: str(s.runId) } : {}),
+				...(str(s.workflowKey) ? { workflowKey: str(s.workflowKey) } : {}),
+				...(file && isAbsolute(file) && file.endsWith(".jsonl") ? { sessionFile: file } : {}),
+			};
+		});
+	} catch {
+		return undefined; // not written yet, or caught mid-write: read again later
+	}
+}
 
 function detailsOf(result: unknown): Details | undefined {
 	const details = (result as { details?: unknown } | undefined)?.details;
