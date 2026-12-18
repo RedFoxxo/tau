@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-18
+
 ### Fixed
 
 - The Waiting dot breathes smoothly: the footer redraws every 75 ms while
