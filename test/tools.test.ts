@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { getKit } from "../src/ui/design.ts";
-import { OutputFrame, resultLineCount, rowStatus, ToolGroups, toolIcon, toolRow, ToolRowComponent, toolStatus, toolSummary } from "../src/ui/tools.ts";
+import { OutputFrame, resultLineCount, rowStatus, TOOL_PULSE_MS, ToolGroups, toolIcon, toolRow, ToolRowComponent, toolStatus, toolSummary } from "../src/ui/tools.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -34,6 +34,16 @@ test("the row puts the status on the right edge and cuts the summary to fit", ()
 	const short = plain(toolRow(kit, "read", "a.ts", "✓ 3 lines", 40));
 	assert.match(short, /^.+read +a\.ts +✓ 3 lines$/);
 	assert.equal(visibleWidth(short), 39);
+});
+
+test("a running tool's icon breathes; a finished one stays still", () => {
+	const at = (ms: number | undefined) => toolRow(kit, "bash", "npm test", "running", 60, false, ms);
+	assert.equal(plain(at(0)), plain(at(600)), "only the colour changes, never the text or its width");
+	assert.notEqual(at(0), at(600), "dim at the start of a breath, lit halfway through");
+	assert.equal(at(0), at(TOOL_PULSE_MS), "one breath per TOOL_PULSE_MS");
+	assert.equal(at(undefined), toolRow(kit, "bash", "npm test", "running", 60), "no time, no pulse");
+	const mono = getKit({ ...fakeTheme(), fg: (color: string, t: string) => `[${color}]${t}` } as ReturnType<typeof fakeTheme>, "mono", "nerd");
+	assert.notEqual(toolRow(mono, "bash", "x", "", 40, false, 0), toolRow(mono, "bash", "x", "", 40, false, 600), "presets without colour effects blink instead");
 });
 
 test("lines of text in a tool result", () => {

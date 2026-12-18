@@ -871,7 +871,7 @@ export default function tau(pi: ExtensionAPI) {
 		{ messageTypes: ["user", "assistant", "assistant-thinking"] },
 	);
 
-	pi.registerToolRenderer(compactToolRenderer((theme) => getKit(theme, config.preset, config.icons), home, () => config.enabled, toolGroups));
+	pi.registerToolRenderer(compactToolRenderer((theme) => getKit(theme, config.preset, config.icons), home, () => config.enabled, toolGroups, () => config.footer.timer));
 
 	// ---- Claude subscription limits -------------------------------------------
 

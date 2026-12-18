@@ -121,8 +121,19 @@ export function toolIcon(iconSet: IconSet, toolName: string): string {
 	return "\uf425"; // oct-tools
 }
 
-/** One row: the tool's icon (cyan while open), tool name, summary (cut to fit), status on the right edge. */
-export function toolRow(kit: Kit, name: string, summary: string, status: string, width: number, expanded = false): string {
+/** One breath of a running tool's icon. */
+export const TOOL_PULSE_MS = 1_200;
+/** Frames in one breath: time-based, so a slower redraw only skips frames. */
+const PULSE_FRAMES = 24;
+const PULSE_SHADES = 16;
+
+/**
+ * One row: the tool's icon (cyan while open), tool name, summary (cut to fit),
+ * status on the right edge. `runningAt` (Date.now()) while the tool runs: its
+ * icon breathes dim ↔ cyan, so a row that is working reads apart from one that
+ * waits.
+ */
+export function toolRow(kit: Kit, name: string, summary: string, status: string, width: number, expanded = false, runningAt?: number): string {
 	const { paint } = kit;
 	name = oneLine(name);
 	summary = oneLine(summary);
@@ -130,13 +141,20 @@ export function toolRow(kit: Kit, name: string, summary: string, status: string,
 	// The same space after every icon, so tool names line up from row to row.
 	const space = kit.iconSet === "nerd" ? "  " : " ";
 	// Quiet greys: the answer's text stays the brightest thing on screen.
-	const left = `${INDENT}${expanded ? paint.accent(icon) : paint.secondary(icon)}${space}${paint.dim(name.padEnd(NAME_WIDTH))} `;
+	const left = `${INDENT}${runningAt !== undefined ? breathe(kit, icon, runningAt) : expanded ? paint.accent(icon) : paint.secondary(icon)}${space}${paint.dim(name.padEnd(NAME_WIDTH))} `;
 	const right = status ? `  ${status}` : "";
 	// One cell free on the right, like the text margin; pi's scrollbar can sit in the last column.
 	const room = Math.max(0, width - RIGHT_MARGIN - visibleWidth(left) - visibleWidth(right));
 	const text = visibleWidth(summary) > room ? truncateToWidth(summary, room, "…") : summary;
 	const fill = " ".repeat(Math.max(0, room - visibleWidth(text)));
 	return `${left}${paint.muted(text)}${fill}${right}`;
+}
+
+function breathe(kit: Kit, icon: string, now: number): string {
+	const { fx, paint } = kit;
+	if (fx) return fx.pulse(icon, Math.floor(now / (TOOL_PULSE_MS / PULSE_FRAMES)), fx.palette.track, fx.palette.cyan, PULSE_FRAMES, PULSE_SHADES);
+	// Without colour blending (mono, plain terminals): on for half a breath, dim for the other.
+	return Math.floor(now / (TOOL_PULSE_MS / 2)) % 2 === 1 ? paint.accent(icon) : paint.dim(icon);
 }
 
 /** Lines of text in a tool result, or undefined when it has no text. */
@@ -385,6 +403,9 @@ export function compactToolRenderer(
 	home: string | undefined,
 	enabled: () => boolean,
 	groups: ToolGroups,
+	/** Animate running rows; off when Tau's status line is off (redraws are then too slow for it). */
+	animate: () => boolean = () => true,
+	now: () => number = Date.now,
 ): ToolRendererResolver {
 	return (toolName, next) => {
 		const base: ToolRenderers | undefined = next();
@@ -398,7 +419,10 @@ export function compactToolRenderer(
 					line: (width, open) => {
 						const kit = kitFor(theme);
 						const status = rowStatus(context, { hasResult: state.output !== undefined, ...(state.lines !== undefined ? { lines: state.lines } : {}) });
-						return toolRow(kit, toolName, summary, toolStatus(kit, status), width, context.expanded || open);
+						// Not when expanded: streamed output can push the row above the screen, and a change up
+						// there makes pi redraw everything, every frame.
+						const runningAt = status.isPartial && context.executionStarted && !context.expanded && animate() ? now() : undefined;
+						return toolRow(kit, toolName, summary, toolStatus(kit, status), width, context.expanded || open, runningAt);
 					},
 					expanded: () => context.expanded,
 					output: (width) => state.output?.(width) ?? [],
