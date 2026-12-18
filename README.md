@@ -38,7 +38,7 @@ receives stays exactly as pi sends it.
 Tau is a pi package. Install a release from GitHub:
 
 ```bash
-pi install git:github.com/RedFoxxo/tau@v1.1.0
+pi install git:github.com/RedFoxxo/tau@v1.1.1
 ```
 
 At Mamami, pick the **pi-tau** plugin in the Mamami AI app instead: it
