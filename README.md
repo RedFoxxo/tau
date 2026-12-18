@@ -190,7 +190,8 @@ The steps come from each agent's own pi session file, read as it grows.
 - **Markdown:** headings with an accent bar, Note/Warning/Tip callouts, inline
   code chips, code blocks with a neutral background and a language label.
 - **Tool rows:** one compact row per tool call: an icon for the tool (it
-  pulses while the tool runs), what it works on, and the status on the right
+  breathes slowly in its own colour from the moment the call appears until
+  its result is in), what it works on, and the status on the right
   (`✓ 3ms · 22 lines`). Calls in a row are drawn together. Click a row to
   open its output right under it; Ctrl+O opens all of them. Which tools get
   which icon: [Tool rows](#-tool-rows).

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { colorToOklch, rgbColor, visibleWidth } from "@earendil-works/pi-tui";
 import { getKit } from "../src/ui/design.ts";
-import { OutputFrame, resultLineCount, rowStatus, TOOL_PULSE_MS, ToolGroups, toolIcon, toolRow, ToolRowComponent, toolStatus, toolSummary } from "../src/ui/tools.ts";
+import { compactToolRenderer, OutputFrame, resultLineCount, rowStatus, TOOL_PULSE_MS, ToolGroups, toolIcon, toolRow, ToolRowComponent, toolStatus, toolSummary } from "../src/ui/tools.ts";
 import { fakeTheme } from "./fixtures.ts";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -36,12 +36,32 @@ test("the row puts the status on the right edge and cuts the summary to fit", ()
 	assert.equal(visibleWidth(short), 39);
 });
 
-test("a running tool's icon breathes; a finished one stays still", () => {
+test("a running tool's icon breathes in its own colour, slowly; a finished one stays still", () => {
 	const at = (ms: number | undefined) => toolRow(kit, "bash", "npm test", "running", 60, false, ms);
-	assert.equal(plain(at(0)), plain(at(600)), "only the colour changes, never the text or its width");
-	assert.notEqual(at(0), at(600), "dim at the start of a breath, lit halfway through");
+	const still = toolRow(kit, "bash", "npm test", "running", 60);
+	assert.equal(TOOL_PULSE_MS, 3_000, "one 3 s breath, like the footer's waiting dot");
+	assert.equal(plain(at(0)), plain(at(TOOL_PULSE_MS / 2)), "only the colour changes, never the text or its width");
+	assert.equal(at(0), still, "a breath starts at the icon's resting colour: no jump when it begins");
+	assert.notEqual(at(TOOL_PULSE_MS / 2), still, "dimmer halfway through");
 	assert.equal(at(0), at(TOOL_PULSE_MS), "one breath per TOOL_PULSE_MS");
-	assert.equal(at(undefined), toolRow(kit, "bash", "npm test", "running", 60), "no time, no pulse");
+	const fg = (row: string) => row.match(/\x1b\[38;2;(\d+);(\d+);(\d+)m/)!.slice(1).map(Number);
+	const [r, g, b] = fg(still);
+	const [r2, g2, b2] = fg(at(TOOL_PULSE_MS / 2));
+	assert.ok(r2! < r! && g2! < g! && b2! < b!, "darker at the bottom of a breath");
+	const hue = (rgb: number[]) => colorToOklch(rgbColor(rgb[0]!, rgb[1]!, rgb[2]!)).h;
+	assert.ok(Math.abs(hue([r!, g!, b!]) - hue([r2!, g2!, b2!])) < 8, "the same hue: no other colour");
+});
+
+test("a tool row breathes from the moment it appears, from its own start", () => {
+	let clock = 50_000;
+	const renderer = compactToolRenderer(() => kit, "/home/me", () => true, new ToolGroups(), () => true, () => clock)("bash", () => undefined)!;
+	const context = { args: { command: "npm test" }, toolCallId: "t1", state: {}, cwd: "/home/me", executionStarted: false, argsComplete: false, isPartial: true, expanded: false, isError: false, durationMs: undefined };
+	const row = () => (renderer.renderCall!(context.args as never, fakeTheme() as never, context as never) as ToolRowComponent).render(60).at(-1)!;
+	const still = toolRow(kit, "bash", "npm test", toolStatus(kit, { isPartial: true, isError: false }), 60);
+	const first = row();
+	assert.equal(first, still, "starts at the resting colour, whatever the clock says");
+	clock += TOOL_PULSE_MS / 2;
+	assert.notEqual(row(), still, "breathing while the command is still being written, before pi runs it");
 });
 
 test("lines of text in a tool result", () => {

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A running tool's icon breathes calmly in its own colour (full to dimmer and
+  back, 3 s like the Waiting dot) instead of blinking fast between near-black
+  and cyan, and starts the moment its row appears rather than once pi runs the
+  tool.
+
 ## [1.2.0] - 2026-12-18
 
 Themes, a dock that says what is going on, and subagents that report

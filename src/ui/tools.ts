@@ -9,7 +9,7 @@
 // bash, read, edit…), so nothing is lost; Tau only replaces the shell around it.
 
 import type { Theme, ToolRendererResolver, ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { Container, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import { colorToOklch, Container, oklchColor, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { formatDuration, shortenPath } from "../core/format.ts";
 import type { IconSet } from "../core/config.ts";
 import { oneLine } from "../core/text.ts";
@@ -121,19 +121,21 @@ export function toolIcon(iconSet: IconSet, toolName: string): string {
 	return "\uf425"; // oct-tools
 }
 
-/** One breath of a running tool's icon. */
-export const TOOL_PULSE_MS = 1_200;
+/** One breath of a running tool's icon: 3 s, like the footer's waiting dot. */
+export const TOOL_PULSE_MS = 3_000;
 /** Frames in one breath: time-based, so a slower redraw only skips frames. */
 const PULSE_FRAMES = 24;
 const PULSE_SHADES = 16;
+/** How far the icon fades towards the track at the bottom of a breath: still clearly there. */
+const PULSE_DEPTH = 0.6;
 
 /**
  * One row: the tool's icon (cyan while open), tool name, summary (cut to fit),
- * status on the right edge. `runningAt` (Date.now()) while the tool runs: its
- * icon breathes dim ↔ cyan, so a row that is working reads apart from one that
- * waits.
+ * status on the right edge. `runningFor` (ms since the row started running):
+ * its icon breathes in its own colour, full → dimmer → full, so a row that is
+ * working reads apart from a finished one.
  */
-export function toolRow(kit: Kit, name: string, summary: string, status: string, width: number, expanded = false, runningAt?: number): string {
+export function toolRow(kit: Kit, name: string, summary: string, status: string, width: number, expanded = false, runningFor?: number): string {
 	const { paint } = kit;
 	name = oneLine(name);
 	summary = oneLine(summary);
@@ -141,7 +143,7 @@ export function toolRow(kit: Kit, name: string, summary: string, status: string,
 	// The same space after every icon, so tool names line up from row to row.
 	const space = kit.iconSet === "nerd" ? "  " : " ";
 	// Quiet greys: the answer's text stays the brightest thing on screen.
-	const left = `${INDENT}${runningAt !== undefined ? breathe(kit, icon, runningAt) : expanded ? paint.accent(icon) : paint.secondary(icon)}${space}${paint.dim(name.padEnd(NAME_WIDTH))} `;
+	const left = `${INDENT}${runningFor !== undefined ? breathe(kit, icon, runningFor) : expanded ? paint.accent(icon) : paint.secondary(icon)}${space}${paint.dim(name.padEnd(NAME_WIDTH))} `;
 	const right = status ? `  ${status}` : "";
 	// One cell free on the right, like the text margin; pi's scrollbar can sit in the last column.
 	const room = Math.max(0, width - RIGHT_MARGIN - visibleWidth(left) - visibleWidth(right));
@@ -150,9 +152,15 @@ export function toolRow(kit: Kit, name: string, summary: string, status: string,
 	return `${left}${paint.muted(text)}${fill}${right}`;
 }
 
-function breathe(kit: Kit, icon: string, now: number): string {
+/** Frame 0 is the resting colour (secondary), so a breath begins without a jump. */
+function breathe(kit: Kit, icon: string, elapsed: number): string {
 	const { fx } = kit;
-	return fx.pulse(icon, Math.floor(now / (TOOL_PULSE_MS / PULSE_FRAMES)), fx.palette.track, fx.palette.cyan, PULSE_FRAMES, PULSE_SHADES);
+	const rest = fx.palette.violet;
+	// Same hue, only its lightness moved towards the track's (darker on dark themes, lighter
+	// on light ones): mixing with the track itself would pull the hue towards its grey.
+	const { l, c, h } = colorToOklch(rest);
+	const faded = oklchColor(l + (colorToOklch(fx.palette.track).l - l) * PULSE_DEPTH, c * (1 - PULSE_DEPTH / 2), h);
+	return fx.pulse(icon, Math.floor(Math.max(0, elapsed) / (TOOL_PULSE_MS / PULSE_FRAMES)), rest, faded, PULSE_FRAMES, PULSE_SHADES);
 }
 
 /** Lines of text in a tool result, or undefined when it has no text. */
@@ -172,6 +180,8 @@ function seconds(ms: number): string {
 
 interface RowState {
 	lines?: number;
+	/** When the icon started breathing (Date.now()). */
+	pulseFrom?: number;
 	/** The framed output, for a row opened with a click (set once there is a result). */
 	output?: (width: number) => string[];
 }
@@ -417,10 +427,13 @@ export function compactToolRenderer(
 					line: (width, open) => {
 						const kit = kitFor(theme);
 						const status = rowStatus(context, { hasResult: state.output !== undefined, ...(state.lines !== undefined ? { lines: state.lines } : {}) });
-						// Not when expanded: streamed output can push the row above the screen, and a change up
-						// there makes pi redraw everything, every frame.
-						const runningAt = status.isPartial && context.executionStarted && !context.expanded && animate() ? now() : undefined;
-						return toolRow(kit, toolName, summary, toolStatus(kit, status), width, context.expanded || open, runningAt);
+						// From the moment the row appears (also while the command is still being written), timed
+						// from then. Not when expanded: streamed output can push the row above the screen, and a
+						// change up there makes pi redraw everything, every frame.
+						const pulse = status.isPartial && !context.expanded && animate();
+						if (pulse) state.pulseFrom ??= now();
+						const runningFor = pulse ? now() - state.pulseFrom! : undefined;
+						return toolRow(kit, toolName, summary, toolStatus(kit, status), width, context.expanded || open, runningFor);
 					},
 					expanded: () => context.expanded,
 					output: (width) => state.output?.(width) ?? [],
