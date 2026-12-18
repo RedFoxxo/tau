@@ -2,10 +2,8 @@
 
 ## [Unreleased]
 
-- pi-subagents' notices in the chat ("worker needs attention", results,
-  supervisor asks) are compact Tau rows instead of padded bands; click or
-  Ctrl+O shows their text. Tau reuses pi-subagents' own parsing and falls back
-  to its block on anything unexpected.
+Themes, a dock that says what is going on, and subagents that report
+properly.
 
 Themes.
 
@@ -19,8 +17,36 @@ Themes.
   pi follows the terminal's appearance. This replaces your own pi theme (Tau
   names the old one the first time); turn off "Theme: pi's colours too" to
   keep yours.
+- Every theme keeps nova's colour jobs apart (you and what's active, the
+  assistant, okay, needs you, broke); a test keeps it that way.
 - Removed: the `calm`, `bold` and `mono` looks. A `tau.json` that names one
   falls back to nova with a warning.
+
+Dock and chat.
+
+- The todo bar shows what is done, in progress and left, with
+  `8/17 · 1 active` beside it. Normal size says what it hides
+  (`+6 more · 8 done`, `alt+v all`); full size is the whole checklist in
+  order, done ones ticked. An open list with nothing in progress says so
+  (`nothing in progress`, or `waiting on 6 agents`).
+- A running tool's icon pulses, so a row that is working reads apart from one
+  that waits.
+- pi-subagents' notices in the chat ("worker needs attention", results,
+  supervisor asks) are compact Tau rows instead of padded bands; click or
+  Ctrl+O shows their text. Tau reuses pi-subagents' own parsing and falls back
+  to its block on anything unexpected.
+
+Subagents.
+
+- Workers of a background workflow (for example `workflow: "parallel"`) show
+  what they are doing in the dock, and their steps and cost in the Alt+A
+  inspector. Tau now finds each lane's own run and session file through the
+  run's `status.json`, instead of "thinking…" and "no cost reported".
+
+Docs.
+
+- The README has Tau's own icons, reads more easily, and lists under "Works
+  with" only the extensions Tau really reads.
 
 ## [1.1.1] - 2026-12-18
 
