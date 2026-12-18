@@ -41,7 +41,7 @@ receives stays exactly as pi sends it.
 Tau is a pi package. Install a release from GitHub:
 
 ```bash
-pi install git:github.com/RedFoxxo/tau@v1.2.0
+pi install git:github.com/RedFoxxo/tau@v1.2.1
 ```
 
 Then restart pi, or run `/reload` in each open pi window. A window keeps the
