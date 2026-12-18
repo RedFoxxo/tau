@@ -1,12 +1,15 @@
 // The design system: glyphs, separators, meters and paint functions.
 // Kits are built once per (theme, preset, icons) and reused.
 //
-// nova paints with Tau's own OKLCH palette and gradients (see fx.ts).
-// calm, bold and mono use only the active pi theme's colours.
+// Every theme paints with its own palette (themes/catalogue.ts, derived in
+// themes/derive.ts) and gradients (fx.ts); the light or dark half follows the
+// active pi theme's appearance.
 
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import type { IconSet, Preset } from "../core/config.ts";
 import type { Level } from "../core/format.ts";
+import { themeById } from "../themes/catalogue.ts";
+import { tauPalette } from "../themes/derive.ts";
 import { Fx } from "./fx.ts";
 
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -83,10 +86,8 @@ export interface Kit {
 	/** Brand icon for a model: Claude, OpenAI, Google, or a sparkle. */
 	readonly modelIcon: (provider: string | undefined, modelId: string) => string;
 	readonly lines: Lines;
-	/** True when the model chip draws a padded background pill. */
-	readonly chip: boolean;
-	/** Gradients and pills; only for nova. */
-	readonly fx: Fx | undefined;
+	/** The theme's palette, gradients and pills. */
+	readonly fx: Fx;
 	readonly paint: {
 		readonly brand: Paint;
 		readonly accent: Paint;
@@ -265,26 +266,8 @@ export function brandIcon(iconSet: IconSet, provider: string | undefined, modelI
 
 const ROUNDED: Box = { tl: "╭", tr: "╮", bl: "╰", br: "╯", v: "│" };
 
-const LINES: Record<Preset, Lines> = {
-	nova: { h: "─", box: ROUNDED, separator: "   ", meterFull: "━", meterHalf: "╸", meterEmpty: "━" },
-	calm: { h: "─", box: ROUNDED, separator: " · ", meterFull: "━", meterHalf: "", meterEmpty: "─" },
-	bold: {
-		h: "━",
-		box: { tl: "┏", tr: "┓", bl: "┗", br: "┛", v: "┃" },
-		separator: " │ ",
-		meterFull: "▰",
-		meterHalf: "",
-		meterEmpty: "▱",
-	},
-	mono: {
-		h: "─",
-		box: { tl: "┌", tr: "┐", bl: "└", br: "┘", v: "│" },
-		separator: "   ",
-		meterFull: "■",
-		meterHalf: "",
-		meterEmpty: "·",
-	},
-};
+/** Rounded boxes, thin rules and smooth meters, the same for every theme. */
+const LINES: Lines = { h: "─", box: ROUNDED, separator: "   ", meterFull: "━", meterHalf: "╸", meterEmpty: "━" };
 
 const ASCII_LINES: Lines = {
 	h: "-",
@@ -295,17 +278,13 @@ const ASCII_LINES: Lines = {
 	meterEmpty: "-",
 };
 
-const SPINNERS: Record<Preset, { frames: string[]; intervalMs: number }> = {
-	nova: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], intervalMs: 80 }, // braille comet
-	calm: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], intervalMs: 80 },
-	bold: { frames: ["▱▱▱", "▰▱▱", "▰▰▱", "▰▰▰", "▱▰▰", "▱▱▰"], intervalMs: 110 },
-	mono: { frames: ["◜", "◝", "◞", "◟"], intervalMs: 120 },
-};
+/** The braille comet, one cell wide, for Unicode icons. */
+const SPINNER = { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], intervalMs: 80 };
 
 const ASCII_SPINNER = { frames: ["-", "\\", "|", "/"], intervalMs: 100 };
 
 /**
- * nova with Nerd icons: a four-dot comet chasing round a 3 × 4 ring of braille
+ * With Nerd icons: a four-dot comet chasing round a 3 × 4 ring of braille
  * dots, two cells wide, about the size of the folder icon above it. One cell
  * of braille looks too small next to Nerd icons; a 4 × 4 ring too big.
  */
@@ -332,7 +311,7 @@ export function getKit(theme: Theme, preset: Preset, iconSet: IconSet): Kit {
 	const key = `${preset}/${iconSet}`;
 	let kit = byKey.get(key);
 	if (!kit) {
-		kit = preset === "nova" ? buildNova(theme, iconSet) : buildThemed(theme, preset, iconSet);
+		kit = buildKit(theme, preset, iconSet);
 		byKey.set(key, kit);
 	}
 	return kit;
@@ -355,23 +334,23 @@ function thinkingPainter(make: (level: ThinkingLevel) => Paint): (level: Thinkin
 	};
 }
 
-function buildNova(theme: Theme, iconSet: IconSet): Kit {
-	const fx = new Fx(theme);
+function buildKit(theme: Theme, preset: Preset, iconSet: IconSet): Kit {
+	const def = themeById(preset) ?? themeById("nova")!;
+	const fx = new Fx(theme, tauPalette(def, theme.appearance === "light" ? "light" : "dark"));
 	const p = fx.palette;
 	const c = (color: typeof p.cyan): Paint => (text) => fx.fg(color, text);
-	const lines = iconSet === "ascii" ? ASCII_LINES : LINES.nova;
-	const spinner = iconSet === "ascii" ? ASCII_SPINNER : iconSet === "nerd" ? COMET_SPINNER : SPINNERS.nova;
+	const lines = iconSet === "ascii" ? ASCII_LINES : LINES;
+	const spinner = iconSet === "ascii" ? ASCII_SPINNER : iconSet === "nerd" ? COMET_SPINNER : SPINNER;
 	const spinRamp = fx.ramp(spinner.frames.length, p.cyan, p.violet);
 	const level: Record<Level, Paint> = { ok: c(p.mint), warn: c(p.amber), high: c(p.pink) };
 
 	return {
-		preset: "nova",
+		preset: def.id as Preset,
 		icons: ICONS[iconSet],
 		iconSet,
 		gap: (icon) => iconGap(iconSet, icon),
 		modelIcon: (provider, id) => brandIcon(iconSet, provider, id),
 		lines,
-		chip: false,
 		fx,
 		paint: {
 			brand: (t) => theme.bold(fx.gradient(t, p.cyan, p.violet)),
@@ -393,46 +372,5 @@ function buildNova(theme: Theme, iconSet: IconSet): Kit {
 			plain: spinner.frames,
 			intervalMs: spinner.intervalMs,
 		},
-	};
-}
-
-function buildThemed(theme: Theme, preset: Preset, iconSet: IconSet): Kit {
-	const fg = (token: ThemeColor): Paint => (text) => theme.fg(token, text);
-	const mono = preset === "mono";
-	const lines = iconSet === "ascii" ? ASCII_LINES : LINES[preset];
-	const spinnerSpec = iconSet === "ascii" ? ASCII_SPINNER : SPINNERS[preset];
-	const spinnerPaint = mono ? fg("muted") : fg("accent");
-
-	const levelPaint: Record<Level, Paint> = {
-		ok: mono ? fg("muted") : fg("success"),
-		warn: fg("warning"),
-		high: fg("error"),
-	};
-
-	return {
-		preset,
-		icons: ICONS[iconSet],
-		iconSet,
-		gap: (icon) => iconGap(iconSet, icon),
-		modelIcon: (provider, id) => brandIcon(iconSet, provider, id),
-		lines,
-		chip: preset === "bold",
-		fx: undefined,
-		paint: {
-			brand: mono ? (t) => theme.bold(theme.fg("text", t)) : (t) => theme.bold(theme.fg("accent", t)),
-			accent: mono ? fg("text") : fg("accent"),
-			secondary: mono ? fg("muted") : fg("mdLink"),
-			text: fg("text"),
-			muted: fg("muted"),
-			dim: fg("dim"),
-			success: mono ? fg("muted") : fg("success"),
-			warning: fg("warning"),
-			error: fg("error"),
-			separator: preset === "bold" ? fg("borderMuted") : fg("dim"),
-			chip: preset === "bold" ? (t) => theme.style(t, { fg: "accent", bg: "selectedBg", bold: true }) : fg("accent"),
-			level: (l) => levelPaint[l],
-			thinking: thinkingPainter((lvl) => (mono ? fg("muted") : fg(THINKING_TOKENS[lvl] ?? "muted"))),
-		},
-		spinner: { frames: spinnerSpec.frames.map(spinnerPaint), plain: spinnerSpec.frames, intervalMs: spinnerSpec.intervalMs },
 	};
 }

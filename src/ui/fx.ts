@@ -1,5 +1,5 @@
-// Effects for the nova look: an OKLCH palette, cached colour ramps, gradients
-// and rounded pills. All ANSI prefixes are computed once per (colours, width)
+// Effects for every theme: its palette (themes/derive.ts), cached colour ramps,
+// gradients and rounded pills. All ANSI prefixes are computed once per (colours, width)
 // and reused, so painting a gradient is one array lookup per character.
 
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
@@ -7,7 +7,6 @@ import {
 	backgroundAnsi,
 	foregroundAnsi,
 	mixColors,
-	oklchColor,
 	type Color,
 	type TerminalColorMode,
 } from "@earendil-works/pi-tui";
@@ -30,38 +29,6 @@ export interface Palette {
 	readonly glow: Color;
 }
 
-const DARK: Palette = {
-	cyan: oklchColor(0.82, 0.12, 205),
-	violet: oklchColor(0.7, 0.18, 295),
-	mint: oklchColor(0.84, 0.13, 165),
-	amber: oklchColor(0.83, 0.14, 80),
-	pink: oklchColor(0.7, 0.19, 355),
-	slate: oklchColor(0.74, 0.03, 265),
-	dim: oklchColor(0.54, 0.04, 270),
-	track: oklchColor(0.38, 0.03, 270),
-	pillBg: oklchColor(0.32, 0.06, 275),
-	pillFg: oklchColor(0.9, 0.05, 230),
-	panelBg: oklchColor(0.21, 0.03, 275),
-	codeBg: oklchColor(0.3, 0.006, 260), // neutral grey: never mistaken for the user's blue block
-	glow: oklchColor(0.97, 0.04, 220),
-};
-
-const LIGHT: Palette = {
-	cyan: oklchColor(0.56, 0.12, 215),
-	violet: oklchColor(0.5, 0.2, 295),
-	mint: oklchColor(0.56, 0.13, 165),
-	amber: oklchColor(0.62, 0.14, 70),
-	pink: oklchColor(0.55, 0.2, 355),
-	slate: oklchColor(0.46, 0.03, 265),
-	dim: oklchColor(0.62, 0.03, 270),
-	track: oklchColor(0.86, 0.02, 270),
-	pillBg: oklchColor(0.9, 0.04, 275),
-	pillFg: oklchColor(0.32, 0.06, 275),
-	panelBg: oklchColor(0.96, 0.015, 275),
-	codeBg: oklchColor(0.93, 0.006, 260),
-	glow: oklchColor(0.35, 0.12, 270),
-};
-
 const FG_RESET = "\x1b[39m";
 const BG_RESET = "\x1b[49m";
 export const PILL_LEFT = "\ue0b6";
@@ -79,10 +46,10 @@ export class Fx {
 	private readonly ramps = new Map<string, readonly string[]>();
 	private readonly fgCache = new Map<Color, string>();
 
-	constructor(theme: Theme) {
+	constructor(theme: Theme, palette: Palette) {
 		this.theme = theme;
 		this.mode = theme.getColorMode();
-		this.palette = theme.appearance === "light" ? LIGHT : DARK;
+		this.palette = palette;
 	}
 
 	/** The concrete colour behind one of pi's theme tokens, e.g. a thinking level. */

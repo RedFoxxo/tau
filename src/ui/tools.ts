@@ -151,10 +151,8 @@ export function toolRow(kit: Kit, name: string, summary: string, status: string,
 }
 
 function breathe(kit: Kit, icon: string, now: number): string {
-	const { fx, paint } = kit;
-	if (fx) return fx.pulse(icon, Math.floor(now / (TOOL_PULSE_MS / PULSE_FRAMES)), fx.palette.track, fx.palette.cyan, PULSE_FRAMES, PULSE_SHADES);
-	// Without colour blending (mono, plain terminals): on for half a breath, dim for the other.
-	return Math.floor(now / (TOOL_PULSE_MS / 2)) % 2 === 1 ? paint.accent(icon) : paint.dim(icon);
+	const { fx } = kit;
+	return fx.pulse(icon, Math.floor(now / (TOOL_PULSE_MS / PULSE_FRAMES)), fx.palette.track, fx.palette.cyan, PULSE_FRAMES, PULSE_SHADES);
 }
 
 /** Lines of text in a tool result, or undefined when it has no text. */

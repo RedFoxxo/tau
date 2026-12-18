@@ -2,8 +2,12 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { THEME_IDS } from "../themes/catalogue.ts";
 
-export const PRESETS = ["nova", "calm", "bold", "mono"] as const;
+/** Theme ids (themes/catalogue.ts); the setting keeps its old name, `preset`. */
+export const PRESETS = THEME_IDS;
+/** Looks that were removed: they fall back to nova. */
+const REMOVED_PRESETS = new Set(["calm", "bold", "mono"]);
 export const ICON_SETS = ["nerd", "unicode", "ascii"] as const;
 export const HEADERS = ["tau", "pi", "none"] as const;
 /** How much the dock above the editor shows: one line per section, a few lines, or everything. */
@@ -31,7 +35,10 @@ export type FooterSegment = (typeof FOOTER_SEGMENTS)[number];
 
 export interface TauConfig {
 	enabled: boolean;
+	/** The theme (themes/catalogue.ts). */
 	preset: Preset;
+	/** Choosing a theme also sets pi's theme to its matching pair, so the chat matches. */
+	piTheme: boolean;
 	icons: IconSet;
 	header: HeaderMode;
 	/** Agents, todos and tasks in the dock: compact, normal or full (Alt+V cycles). */
@@ -55,6 +62,7 @@ export function defaultConfig(): TauConfig {
 	return {
 		enabled: true,
 		preset: "nova",
+		piTheme: true,
 		icons: "nerd",
 		header: "tau",
 		dockSize: "normal",
@@ -89,7 +97,9 @@ export function parseConfig(raw: unknown): { config: TauConfig; warnings: string
 	}
 
 	config.enabled = pickBool(raw, "enabled", config.enabled, warnings);
-	config.preset = pickEnum(raw, "preset", PRESETS, config.preset, warnings);
+	if (typeof raw.preset === "string" && REMOVED_PRESETS.has(raw.preset)) warnings.push(`the ${raw.preset} look was removed; using nova (pick another with /tau)`);
+	else config.preset = pickEnum(raw, "preset", PRESETS, config.preset, warnings);
+	config.piTheme = pickBool(raw, "piTheme", config.piTheme, warnings);
 	config.icons = pickEnum(raw, "icons", ICON_SETS, config.icons, warnings);
 	config.header = pickEnum(raw, "header", HEADERS, config.header, warnings);
 	config.dockSize = pickEnum(raw, "dockSize", DOCK_SIZES, config.dockSize, warnings);
@@ -127,6 +137,7 @@ export function applySetting(config: TauConfig, id: string, value: string): TauC
 	const on = value === "on";
 	if (id === "enabled") next.enabled = on;
 	else if (id === "preset" && (PRESETS as readonly string[]).includes(value)) next.preset = value as TauConfig["preset"];
+	else if (id === "piTheme") next.piTheme = on;
 	else if (id === "icons" && (ICON_SETS as readonly string[]).includes(value)) next.icons = value as TauConfig["icons"];
 	else if (id === "header" && (HEADERS as readonly string[]).includes(value)) next.header = value as TauConfig["header"];
 	else if (id === "dockSize" && (DOCK_SIZES as readonly string[]).includes(value)) next.dockSize = value as DockSize;

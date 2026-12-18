@@ -26,17 +26,16 @@ export interface Bar {
 }
 
 export function slimBar(kit: Kit, percent: number, cells: number, level: Level, markerPercent?: number, endGap = 0): Bar {
-	const { fx, paint } = kit;
+	const { fx } = kit;
 	const layout = barCells(percent, cells, markerPercent, endGap);
 	const glyphs = kit.lines.h === "-" ? ASCII : GLYPH;
 	const plain = layout.map((c) => glyphs[c]).join("");
 
 	const filled = layout.filter((c) => c === "full" || c === "half").length;
-	const ramp = fx ? fx.ramp(Math.max(2, filled), fx.palette.cyan, levelColor(kit, level)) : undefined;
-	const track = fx ? (t: string) => fx.fg(fx.palette.track, t) : paint.dim;
+	const ramp = fx.ramp(Math.max(2, filled), fx.palette.cyan, levelColor(kit, level));
+	const track = (t: string) => fx.fg(fx.palette.track, t);
 	// A landmark, not a warning: amber is kept for "act now".
-	const marker = fx ? (t: string) => fx.fg(fx.palette.glow, t) : paint.text;
-	const fill = paint.level(level);
+	const marker = (t: string) => fx.fg(fx.palette.glow, t);
 
 	let styled = "";
 	let i = 0;

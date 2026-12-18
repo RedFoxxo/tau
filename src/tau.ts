@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CompactionSummaryMessageComponent, estimateTokens, getAgentDir, highlightCode, keyText, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { CompactionSummaryMessageComponent, estimateTokens, getAgentDir, highlightCode, keyText, SettingsManager, VERSION, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Markdown, MouseRegion, Spacer, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { applySetting, defaultConfig, loadConfig, nextDockSize, saveConfig, type TauConfig } from "./core/config.ts";
 import { type CacheClock, cacheState, nextCacheClock } from "./core/cache.ts";
@@ -19,6 +19,8 @@ import type { Measure } from "./core/layout.ts";
 import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
 import { forgetKits, getKit, type Kit, type ThinkingLevel } from "./ui/design.ts";
+import { THEME_IDS } from "./themes/catalogue.ts";
+import { piThemeName, piThemeSetting, themeOfPiSetting } from "./themes/derive.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
 import { fromAnthropicUsage, LimitsRouter, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, usageCacheEntry, usageDue, withUsageCacheEntry, type Limits, type UsageCacheEntry } from "./integrations/limits.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent, type MemoryEvent } from "./integrations/memory.ts";
@@ -349,6 +351,37 @@ export default function tau(pi: ExtensionAPI) {
 		unsubscribeFooter = undefined;
 	};
 
+	/**
+	 * Sets pi's theme to the chosen theme's light/dark pair. The pair is saved in pi's settings, so pi
+	 * follows the terminal's appearance from its next start; now, the half that matches the current
+	 * appearance is applied without saving over the pair. The current appearance is the active pi
+	 * theme's, which is the terminal's unless a fixed theme was picked against it.
+	 * pi's own /settings shows the new theme after /reload (its copy of the settings is pi's).
+	 */
+	const applyPiTheme = async (id: string, ctx: ExtensionContext): Promise<void> => {
+		const appearance = ctx.ui.theme.appearance === "light" ? "light" : "dark";
+		const live = ctx.ui.getTheme(piThemeName(id, appearance));
+		if (!live) {
+			ctx.ui.notify("tau: pi has not loaded Tau's themes yet; run /reload, then pick the theme again", "warning");
+			return;
+		}
+		try {
+			const settings = SettingsManager.create(ctx.cwd, getAgentDir());
+			const before = settings.getThemeSetting();
+			settings.drainErrors(); // reading a broken project file is not this write's failure
+			settings.setTheme(piThemeSetting(id));
+			await settings.flush();
+			const failed = settings.drainErrors().find((e) => e.scope === "global");
+			if (failed) throw failed.error;
+			// The first time Tau replaces a theme of the user's own, say what it was, so it can be restored.
+			if (before && !themeOfPiSetting(before)) ctx.ui.notify(`tau: pi's theme was "${before}"; pick it again in /settings to keep it, and turn off "Theme: pi's colours too" in /tau`, "info");
+		} catch (error) {
+			ctx.ui.notify(`tau: could not save pi's theme: ${(error as Error).message}`, "error");
+		}
+		if (disposed) return;
+		ctx.ui.setTheme(live);
+	};
+
 	const applyConfig = (next: TauConfig, ctx: ExtensionContext) => {
 		const prev = config;
 		config = next;
@@ -362,6 +395,7 @@ export default function tau(pi: ExtensionAPI) {
 		} catch (error) {
 			ctx.ui.notify(`tau: could not save settings: ${(error as Error).message}`, "error");
 		}
+		if (next.enabled && next.piTheme && (prev.preset !== next.preset || !prev.piTheme)) void applyPiTheme(next.preset, ctx);
 		if (!next.enabled) {
 			uninstall(ctx);
 			return;
@@ -812,7 +846,7 @@ export default function tau(pi: ExtensionAPI) {
 			info: paint.accent,
 			dim: paint.dim,
 			bold: (s) => `\x1b[1m${s}\x1b[22m`,
-			codeBg: fx ? fx.bgAnsi(fx.palette.codeBg) : theme.getBgAnsi("customMessageBg"),
+			codeBg: fx.bgAnsi(fx.palette.codeBg),
 			highlight: (code, lang) => highlightCode(code, lang),
 			icons: nerd
 				? { note: "\uf449", warning: "\uf421", tip: "\uf400", user: "\uf4ff" }
@@ -1037,9 +1071,9 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("tau", {
-		description: "Tau interface: settings, keys, on/off, preset, perf",
+		description: "Tau interface: settings, keys, on/off, theme, perf",
 		getArgumentCompletions: (prefix: string) =>
-			["keys", "on", "off", "nova", "calm", "bold", "mono", "perf", "perf off"]
+			["keys", "on", "off", ...THEME_IDS, "perf", "perf off"]
 				.filter((v) => v.startsWith(prefix))
 				.map((v) => ({ value: v, label: v })),
 		handler: async (args, ctx) => {
@@ -1065,8 +1099,16 @@ export default function tau(pi: ExtensionAPI) {
 				ctx.ui.notify(`tau: ${arg}`, "info");
 				return;
 			}
-			if (arg === "nova" || arg === "calm" || arg === "bold" || arg === "mono") {
-				applyConfig(applySetting(config, "preset", arg), ctx);
+			const themeArg = arg.replace(/^theme\s+/, "");
+			if ((THEME_IDS as readonly string[]).includes(themeArg)) {
+				// The same theme again still sets pi's theme: the way to adopt it from pi's own.
+				if (config.enabled && config.preset === themeArg && config.piTheme) void applyPiTheme(themeArg, ctx);
+				applyConfig(applySetting(config, "preset", themeArg), ctx);
+				ctx.ui.notify(`tau: theme ${themeArg}`, "info");
+				return;
+			}
+			if (themeArg === "calm" || themeArg === "bold" || themeArg === "mono") {
+				ctx.ui.notify(`tau: the ${themeArg} look was removed. Themes: ${THEME_IDS.join(", ")}`, "warning");
 				return;
 			}
 			if (arg === "perf") {
@@ -1084,7 +1126,7 @@ export default function tau(pi: ExtensionAPI) {
 				ctx.ui.notify("tau: render timing off", "info");
 				return;
 			}
-			ctx.ui.notify("Usage: /tau [on|off|nova|calm|bold|mono|perf|perf off]", "error");
+			ctx.ui.notify(`Usage: /tau [on|off|<theme>|perf|perf off]. Themes: ${THEME_IDS.join(", ")}`, "error");
 		},
 	});
 }

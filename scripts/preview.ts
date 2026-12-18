@@ -1,5 +1,6 @@
 // Prints Tau's chrome with pi's real theme colours, without starting pi.
-// Usage: npm run preview -- [calm|bold|mono|all] [unicode|nerd|ascii] [dark|light|/path/theme.json]
+// Usage: npm run preview -- [<theme>|all] [unicode|nerd|ascii] [dark|light|/path/theme.json]
+// dark or light uses the theme's own pi theme (themes/tau-<theme>-<appearance>.json).
 
 import { join } from "node:path";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
@@ -22,8 +23,9 @@ const args = process.argv.slice(2);
 const presetArg = args.find((a) => a === "all" || (PRESETS as readonly string[]).includes(a)) ?? "all";
 const icons = (args.find((a) => (ICON_SETS as readonly string[]).includes(a)) ?? "nerd") as IconSet;
 const themeArg = args.find((a) => a === "dark" || a === "light" || a.endsWith(".json")) ?? "dark";
-const themePath = themeArg.endsWith(".json") ? themeArg : join(import.meta.dirname, themeDir, `${themeArg}.json`);
-const theme = loadThemeFromPath(themePath, "truecolor");
+/** pi's theme for a Tau theme: its own generated pair, or the file given. */
+const piThemeFor = (preset: string) =>
+	loadThemeFromPath(themeArg.endsWith(".json") ? themeArg : join(import.meta.dirname, "..", "themes", `tau-${preset}-${themeArg}.json`), "truecolor");
 
 const width = Number(process.env.COLUMNS) || Math.min(process.stdout.columns || 100, 160);
 const measure = { width: visibleWidth, truncate: (p: string, w: number) => truncateToWidth(p, w) };
@@ -37,6 +39,7 @@ if (args.includes("settings")) {
 	const { settingsItems } = await import("../src/ui/settings.ts");
 	const { renderPanel } = await import("../src/ui/panel.ts");
 	const config = { ...defaultConfig(), preset: presets[0] ?? "nova", icons };
+	const theme = piThemeFor(config.preset);
 	const kit = getKit(theme, config.preset, icons);
 	const panelWidth = Math.max(64, Math.floor(width * 0.6));
 	const list = new SettingsList(settingsItems(config), 14, getSettingsListTheme(), () => {}, () => {}, { enableSearch: true });
@@ -48,6 +51,7 @@ if (args.includes("settings")) {
 
 for (const preset of presets) {
 	const config = { ...defaultConfig(), preset, icons };
+	const theme = piThemeFor(preset);
 	const kit = getKit(theme, preset, icons);
 	const state = liveState();
 	const tui = { terminal: { rows: 40, columns: width }, requestRender() {} };

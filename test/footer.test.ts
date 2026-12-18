@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { THEME_IDS } from "../src/themes/catalogue.ts";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { defaultConfig } from "../src/core/config.ts";
 import { footerFor, liveState } from "./fixtures.ts";
 
 test("every line is exactly the requested width", () => {
-	for (const preset of ["nova", "calm", "bold", "mono"] as const) {
+	for (const preset of THEME_IDS) {
 		for (const icons of ["unicode", "nerd", "ascii"] as const) {
 			const config = { ...defaultConfig(), preset, icons };
 			const footer = footerFor(liveState(), config);
@@ -69,7 +70,7 @@ test("the status word lines up under the path in every state", () => {
 });
 
 test("whatever the spinner's width, Working starts under the path (every look and icon set)", () => {
-	for (const preset of ["nova", "calm", "mono"] as const) {
+	for (const preset of THEME_IDS) {
 		for (const icons of ["unicode", "nerd", "ascii"] as const) {
 			const config = { ...defaultConfig(), preset, icons };
 			const state = liveState();

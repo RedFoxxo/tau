@@ -42,8 +42,6 @@ test("a running tool's icon breathes; a finished one stays still", () => {
 	assert.notEqual(at(0), at(600), "dim at the start of a breath, lit halfway through");
 	assert.equal(at(0), at(TOOL_PULSE_MS), "one breath per TOOL_PULSE_MS");
 	assert.equal(at(undefined), toolRow(kit, "bash", "npm test", "running", 60), "no time, no pulse");
-	const mono = getKit({ ...fakeTheme(), fg: (color: string, t: string) => `[${color}]${t}` } as ReturnType<typeof fakeTheme>, "mono", "nerd");
-	assert.notEqual(toolRow(mono, "bash", "x", "", 40, false, 0), toolRow(mono, "bash", "x", "", 40, false, 600), "presets without colour effects blink instead");
 });
 
 test("lines of text in a tool result", () => {

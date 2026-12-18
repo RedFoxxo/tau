@@ -3,6 +3,7 @@
 
 import { getSettingsListTheme, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { SettingsList, type SettingItem } from "@earendil-works/pi-tui";
+import { THEMES } from "../themes/catalogue.ts";
 import { getKit } from "./design.ts";
 import { renderPanel } from "./panel.ts";
 import { applySetting, FOOTER_SEGMENTS, HEADERS, ICON_SETS, PRESETS, type FooterSegment, type TauConfig } from "../core/config.ts";
@@ -30,6 +31,9 @@ const SEGMENT_LABELS: Record<FooterSegment, string> = {
 /** Footer settings that were dismissed: the model is on the box, the status line always shows, the details row and statuses moved. */
 const HIDDEN_SEGMENTS = new Set<FooterSegment>(["model", "timer", "tokens", "cache", "lastRun", "statuses"]);
 
+/** "neon: nova, synthwave … · editor: tokyo-night … · …", from the catalogue. */
+const THEME_GROUPS = `${(["neon", "editor", "quiet", "contrast"] as const).map((f) => `${f}: ${THEMES.filter((t) => t.family === f).map((t) => t.id).join(", ")}`).join(" · ")} · also /tau <name>`;
+
 function toggle(value: boolean): string {
 	return value ? ON : OFF;
 }
@@ -39,10 +43,17 @@ export function settingsItems(config: TauConfig): SettingItem[] {
 		{ id: "enabled", label: "Tau interface", currentValue: toggle(config.enabled), values: [ON, OFF] },
 		{
 			id: "preset",
-			label: "Look",
-			description: "nova: gradients and pills · calm: quiet lines · bold: heavy frames · mono: grayscale",
+			label: "Theme",
+			description: THEME_GROUPS,
 			currentValue: config.preset,
 			values: [...PRESETS],
+		},
+		{
+			id: "piTheme",
+			label: "Theme: pi's colours too",
+			description: "Choosing a theme also sets pi's theme (chat, Markdown, code) to match, light or dark with the terminal",
+			currentValue: toggle(config.piTheme),
+			values: [ON, OFF],
 		},
 		{
 			id: "icons",

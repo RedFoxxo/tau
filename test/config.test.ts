@@ -12,12 +12,27 @@ test("missing config gives defaults without warnings", () => {
 });
 
 test("valid values merge over defaults", () => {
-	const { config, warnings } = parseConfig({ preset: "bold", footer: { cost: false }, editor: { modeLabel: false } });
-	assert.equal(config.preset, "bold");
+	const { config, warnings } = parseConfig({ preset: "dracula", footer: { cost: false }, editor: { modeLabel: false } });
+	assert.equal(config.preset, "dracula");
 	assert.equal(config.footer.cost, false);
 	assert.equal(config.footer.cwd, true);
 	assert.equal(config.editor.modeLabel, false);
 	assert.deepEqual(warnings, []);
+});
+
+test("the removed looks (calm, bold, mono) fall back to nova with one warning", () => {
+	for (const preset of ["calm", "bold", "mono"]) {
+		const { config, warnings } = parseConfig({ preset });
+		assert.equal(config.preset, "nova");
+		assert.equal(warnings.length, 1);
+		assert.match(warnings[0]!, new RegExp(`${preset} look was removed`));
+	}
+});
+
+test("choosing a theme also sets pi's theme unless turned off", () => {
+	assert.equal(defaultConfig().piTheme, true);
+	assert.equal(parseConfig({ piTheme: false }).config.piTheme, false);
+	assert.equal(applySetting(defaultConfig(), "piTheme", "off").piTheme, false);
 });
 
 test("invalid values fall back and warn", () => {
@@ -44,7 +59,7 @@ test("save and load round-trip; broken JSON warns", () => {
 test("applySetting changes one field and never mutates the input", () => {
 	const base = defaultConfig();
 	assert.equal(applySetting(base, "enabled", "off").enabled, false);
-	assert.equal(applySetting(base, "preset", "mono").preset, "mono");
+	assert.equal(applySetting(base, "preset", "nord").preset, "nord");
 	assert.equal(applySetting(base, "preset", "bogus").preset, "nova");
 	assert.equal(applySetting(base, "footer.cost", "off").footer.cost, false);
 	assert.equal(applySetting(base, "footer.nope", "off").footer.cost, true);
@@ -54,12 +69,12 @@ test("applySetting changes one field and never mutates the input", () => {
 
 test("saves only values that differ from the defaults", () => {
 	assert.deepEqual(diffFromDefaults(defaultConfig()), {});
-	const changed = applySetting(applySetting(defaultConfig(), "preset", "calm"), "footer.cost", "off");
-	assert.deepEqual(diffFromDefaults(changed), { preset: "calm", footer: { cost: false } });
+	const changed = applySetting(applySetting(defaultConfig(), "preset", "gruvbox"), "footer.cost", "off");
+	assert.deepEqual(diffFromDefaults(changed), { preset: "gruvbox", footer: { cost: false } });
 	const dir = mkdtempSync(join(tmpdir(), "tau-"));
 	const path = join(dir, "tau.json");
 	saveConfig(path, changed);
-	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { preset: "calm", footer: { cost: false } });
+	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { preset: "gruvbox", footer: { cost: false } });
 	assert.deepEqual(loadConfig(path).config, changed);
 });
 

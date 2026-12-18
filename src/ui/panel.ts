@@ -38,16 +38,9 @@ export function renderPanel(
 
 	const fx = kit.fx;
 	const quiet = options.tone === "quiet";
-	const bg = quiet ? "" : fx ? fx.bgAnsi(fx.palette.panelBg) : theme.getBgAnsi("customMessageBg");
-	const ramp = fx && !quiet ? fx.ramp(width, fx.palette.cyan, fx.palette.violet) : undefined;
-	const rule = (text: string, col: number) =>
-		quiet
-			? fx
-				? fx.fg(fx.palette.track, text)
-				: theme.fg("borderMuted", text)
-			: fx && ramp
-				? fx.paintRamp(text, ramp, col)
-				: theme.fg("borderAccent", text);
+	const bg = quiet ? "" : fx.bgAnsi(fx.palette.panelBg);
+	const ramp = fx.ramp(width, fx.palette.cyan, fx.palette.violet);
+	const rule = (text: string, col: number) => (quiet ? fx.fg(fx.palette.track, text) : fx.paintRamp(text, ramp, col));
 
 	const inner = width - 2;
 	const textWidth = inner - PAD * 2;

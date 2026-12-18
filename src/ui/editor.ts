@@ -9,9 +9,8 @@
 // that padding, so nothing about editing or clicking shifts. Only the border
 // hooks are overridden; keys, autocomplete and IME stay pi's.
 //
-// With nova, the frame is a cyan-to-violet gradient (bash colour in bash mode) and
-// the thinking level keeps its own colour in the label. Other looks use pi's
-// solid, thinking-coloured border.
+// The frame is the theme's gradient (bash colour in bash mode) and the thinking
+// level keeps its own colour in the label.
 
 import { CustomEditor, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import type { EditorTheme, TUI } from "@earendil-works/pi-tui";
@@ -143,10 +142,9 @@ export class TauEditor extends CustomEditor {
 		return this.getText().trimStart().startsWith("!");
 	}
 
-	/** Solid pi border colour, or with nova a cyan-to-violet gradient (bash colour in bash mode). */
+	/** The theme's gradient (bash colour in bash mode). */
 	private rulePainter(width: number): RulePaint {
 		const fx = this.deps.kit().fx;
-		if (!fx) return (text) => this.borderColor(text);
 		const from = this.isBash() ? fx.token("bashMode") : fx.palette.cyan;
 		const ramp = fx.ramp(width, from, fx.palette.violet);
 		return (text, startCol) => fx.paintRamp(text, ramp, startCol);
@@ -166,9 +164,9 @@ export class TauEditor extends CustomEditor {
 		const level = this.deps.thinking();
 		let mode: Piece | undefined;
 		if (this.isBash()) {
-			mode = { text: `${icons.bash}${kit.gap(icons.bash)}bash`, paint: (t) => bold(fx ? fx.fg(fx.token("bashMode"), t) : this.borderColor(t)) };
+			mode = { text: `${icons.bash}${kit.gap(icons.bash)}bash`, paint: (t) => bold(fx.fg(fx.token("bashMode"), t)) };
 		} else if (level !== "off") {
-			mode = { text: `${icons.thinking}${kit.gap(icons.thinking)}${level}`, paint: (t) => bold(fx ? paint.thinking(level)(t) : this.borderColor(t)) };
+			mode = { text: `${icons.thinking}${kit.gap(icons.thinking)}${level}`, paint: (t) => bold(paint.thinking(level)(t)) };
 		}
 
 		if (!model) return mode ? [[mode]] : [];
@@ -235,9 +233,9 @@ export class TauEditor extends CustomEditor {
 		const layout = barCells(percent, cells, markerPercent);
 
 		const filledCount = layout.filter((c) => c === "full" || c === "half").length;
-		const fillRamp = fx ? fx.ramp(Math.max(1, filledCount), fx.palette.mint, levelColor(kit, level)) : undefined;
+		const fillRamp = fx.ramp(Math.max(1, filledCount), fx.palette.mint, levelColor(kit, level));
 		// A landmark, not a warning: amber is kept for "act now".
-		const marker = fx ? (t: string) => fx.fg(fx.palette.glow, t) : paint.text;
+		const marker = (t: string) => fx.fg(fx.palette.glow, t);
 
 		let bar = "";
 		let filledIndex = 0;
@@ -248,7 +246,7 @@ export class TauEditor extends CustomEditor {
 			else if (cell === "empty") bar += rule(h, barStart + i);
 			else {
 				const glyph = cell === "full" ? "━" : "╸";
-				bar += fx && fillRamp ? fx.paintRamp(glyph, fillRamp, filledIndex) : levelPaint(glyph);
+				bar += fx.paintRamp(glyph, fillRamp, filledIndex);
 				filledIndex++;
 			}
 		}
@@ -259,7 +257,7 @@ export class TauEditor extends CustomEditor {
 const MIN_BAR_CELLS = 10;
 
 function levelColor(kit: Kit, level: "ok" | "warn" | "high") {
-	const p = kit.fx!.palette;
+	const p = kit.fx.palette;
 	return level === "ok" ? p.cyan : level === "warn" ? p.amber : p.pink;
 }
 

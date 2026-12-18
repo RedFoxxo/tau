@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+Themes.
+
+- 19 themes, each with a dark and a light half: Tau's own neon ones (nova,
+  synthwave, vapor, aurora, ember, glacier), ports of Tokyo Night, Catppuccin,
+  Dracula, Nord, Gruvbox, Rosé Pine, Kanagawa, Everforest, One and Solarized,
+  the quiet fog and sage, and High Contrast (WCAG AAA). Switch with
+  `/tau <name>` or Theme in `/tau`; see [docs/themes.md](docs/themes.md).
+- A theme now colours the chat too: Tau ships a matching pi theme for each
+  (`tau-<name>-dark`, `tau-<name>-light`) and sets pi's theme to the pair, so
+  pi follows the terminal's appearance. This replaces your own pi theme (Tau
+  names the old one the first time); turn off "Theme: pi's colours too" to
+  keep yours.
+- Removed: the `calm`, `bold` and `mono` looks. A `tau.json` that names one
+  falls back to nova with a warning.
+
 ## [1.1.1] - 2026-12-18
 
 Fixes from a review against pi 1.10.

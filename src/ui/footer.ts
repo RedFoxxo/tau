@@ -65,9 +65,7 @@ export class TauFooter {
 			activity.kind === "ready" || !config.footer.timer
 				? -1
 				: activity.kind === "waiting"
-					? kit.fx
-						? Math.floor(this.deps.now() / WAIT_TICK_MS)
-						: -1
+					? Math.floor(this.deps.now() / WAIT_TICK_MS)
 					: Math.floor(this.deps.now() / kit.spinner.intervalMs);
 		const armed = activity.kind === "working" && this.deps.wallNow() < state.escArmedUntil;
 		// The "↻h:mm" countdown of a nearly full limit window moves by the minute.
@@ -196,7 +194,7 @@ function recapSegments(kit: Kit, recap: LiveState["recap"]): Segment[] {
 }
 
 /**
- * ●  Ready                                 calm: a green dot, a grey word
+ * ●  Ready                                 still: a green dot, a grey word
  * ●  Waiting · 2 agents                    idle, helpers running: the dot breathes dim ↔ violet
  * ⠋⠁ Working 0:12                         a braille comet chases round, light sweeps across "Working"
  * ⠋⠁ Working 0:12 · esc again to stop      only after the first Esc (amber)
@@ -216,7 +214,7 @@ function activitySegment(kit: Kit, activity: Activity, frame: number, doubleEsca
 	}
 	if (activity.kind === "waiting") {
 		const text = `${dot}${space}Waiting`;
-		const breath = fx ? fx.pulse(dot, frame, fx.palette.track, fx.palette.violet, WAIT_BREATH, WAIT_SHADES) : paint.secondary(dot);
+		const breath = fx.pulse(dot, frame, fx.palette.track, fx.palette.violet, WAIT_BREATH, WAIT_SHADES);
 		return { text, priority: 0, paint: () => breath + space + paint.muted("Waiting") };
 	}
 	const working = activity.kind === "working";
@@ -230,24 +228,18 @@ function activitySegment(kit: Kit, activity: Activity, frame: number, doubleEsca
 	const glyph = spinner.plain[index] ?? "*";
 	// A wider spinner takes some of the gap, so the word still starts under the path.
 	const pad = " ".repeat(Math.max(1, 1 + space.length - Array.from(glyph).length));
-	if (fx) {
-		const p = fx.palette;
-		const [base, peak] = working ? [p.cyan, p.glow] : [p.amber, p.glow];
-		const text = `${glyph}${pad}${label} ${clock}${hint}`;
-		return {
-			text,
-			priority: 0,
-			// The comet's colour drifts slowly (not per frame), so the spin stays smooth.
-			paint: (t) =>
-				t === text
-					? `${fx.pulse(glyph, frame, working ? p.violet : p.pink, base, COMET_DRIFT)}${pad}${fx.shimmer(label, frame, base, peak)} ${paint.muted(clock)}${hintPaint(hint)}`
-					: paint.accent(t),
-		};
-	}
-	const styled = spinner.frames[index] ?? glyph;
+	const p = fx.palette;
+	const [base, peak] = working ? [p.cyan, p.glow] : [p.amber, p.glow];
 	const text = `${glyph}${pad}${label} ${clock}${hint}`;
-	const tone = working ? paint.accent : paint.warning;
-	return { text, priority: 0, paint: (t) => (t === text ? `${styled}${pad}${tone(label)} ${paint.muted(clock)}${hintPaint(hint)}` : tone(t)) };
+	return {
+		text,
+		priority: 0,
+		// The comet's colour drifts slowly (not per frame), so the spin stays smooth.
+		paint: (t) =>
+			t === text
+				? `${fx.pulse(glyph, frame, working ? p.violet : p.pink, base, COMET_DRIFT)}${pad}${fx.shimmer(label, frame, base, peak)} ${paint.muted(clock)}${hintPaint(hint)}`
+				: paint.accent(t),
+	};
 }
 
 /**

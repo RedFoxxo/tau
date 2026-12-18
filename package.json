@@ -22,6 +22,8 @@
   ],
   "files": [
     "src",
+    "themes",
+    "docs",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -32,6 +34,9 @@
     "test": "node --test test/*.test.ts",
     "bench": "node bench/render.bench.ts",
     "preview": "node scripts/preview.ts",
+    "themes": "node scripts/build-themes.ts",
+    "theme-shots": "node scripts/theme-shots.ts",
+    "theme-docs": "node scripts/theme-docs.ts",
     "check": "npm run typecheck && npm test"
   },
   "peerDependencies": {
@@ -41,6 +46,9 @@
   "pi": {
     "extensions": [
       "./src/tau.ts"
+    ],
+    "themes": [
+      "./themes/*.json"
     ]
   },
   "engines": {

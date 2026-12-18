@@ -385,7 +385,7 @@ export function detailLines(kit: Kit, w: Worker, inner: number, now: number): st
 		w.state === "running" ? paint.accent("running") : w.state === "done" ? paint.success("finished") : w.state === "failed" ? paint.error("failed") : w.state === "stopped" ? paint.warning("stopped") : paint.muted(w.state);
 	const where = paint.dim(w.background ? "background · " : "");
 	const right = `${where}${state}`;
-	const name = paint.text(kit.fx ? `\x1b[1m${clean(w.agent)}\x1b[22m` : clean(w.agent));
+	const name = paint.text(`\x1b[1m${clean(w.agent)}\x1b[22m`);
 	const task = paint.muted(fitTo(clean(oneLine(w.task ?? "")), Math.max(0, inner - visibleWidth(name) - visibleWidth(right) - 4)));
 	const line1 = `${name}  ${task}`;
 	const runsOn = [
