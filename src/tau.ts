@@ -11,20 +11,21 @@ import { CompactionSummaryMessageComponent, estimateTokens, getAgentDir, highlig
 import { Markdown, MouseRegion, Spacer, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { applySetting, defaultConfig, loadConfig, nextDockSize, saveConfig, type TauConfig } from "./core/config.ts";
 import { type CacheClock, cacheState, nextCacheClock } from "./core/cache.ts";
+import { extraUsage } from "./core/ledger.ts";
 import { compactionPoint, memoryEstimate } from "./core/context.ts";
 import { compactionLine } from "./ui/compaction.ts";
 import { buildInventory } from "./core/inventory.ts";
 import type { Measure } from "./core/layout.ts";
 import { Perf } from "./core/perf.ts";
 import { RunTracker } from "./core/telemetry.ts";
-import { forgetKits, getKit, type ThinkingLevel } from "./ui/design.ts";
+import { forgetKits, getKit, type Kit, type ThinkingLevel } from "./ui/design.ts";
 import { BgTasksClient, isService } from "./integrations/bgtasks.ts";
 import { fromAnthropicUsage, LimitsRouter, mergeLimits, USAGE_HEADERS, USAGE_POLL_MS, USAGE_URL, usageCacheEntry, usageDue, withUsageCacheEntry, type Limits, type UsageCacheEntry } from "./integrations/limits.ts";
 import { MEMORY_ENTRY_TYPES, memoryEvent, type MemoryEvent } from "./integrations/memory.ts";
 import { Fleet, isLive } from "./integrations/fleet.ts";
 import { SubagentsClient } from "./integrations/subagents.ts";
 import { replayTodos, TODO_TOOL, todosFromDetails, todoView, type Todo } from "./integrations/todos.ts";
-import { TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
+import { FINISHED_VISIBLE_MS, TauDock, TODOS_DONE_VISIBLE_MS } from "./ui/dock.ts";
 import { TauEditor } from "./ui/editor.ts";
 import { TauFooter, WAIT_TICK_MS } from "./ui/footer.ts";
 import { EmptyHeader, TauHeader } from "./ui/header.ts";
@@ -63,6 +64,10 @@ export default function tau(pi: ExtensionAPI) {
 
 	let config: TauConfig = defaultConfig();
 	let installed = false;
+	/** True in the interactive terminal only; print, RPC and subagent runs get none of Tau's side effects. */
+	let tuiMode = false;
+	/** Set at session_shutdown: the session's ctx objects are stale after it, so nothing touches them. */
+	let disposed = false;
 	let ticker: ReturnType<typeof setInterval> | undefined;
 	let footerTui: TUI | undefined;
 	let unsubscribeFooter: (() => void) | undefined;
@@ -84,8 +89,11 @@ export default function tau(pi: ExtensionAPI) {
 	// ---- snapshots ---------------------------------------------------------
 
 	/** True when a command or tool comes from pi-observational-memory, so its compaction trigger applies. */
-	const memoryLoaded = () =>
-		[...pi.getCommands(), ...pi.getAllTools()].some((item) => item.sourceInfo?.source?.includes("observational-memory"));
+	let memoryLoadedCache: boolean | undefined;
+	const memoryLoaded = () => {
+		memoryLoadedCache ??= [...pi.getCommands(), ...pi.getAllTools()].some((item) => item.sourceInfo?.source?.includes("observational-memory"));
+		return memoryLoadedCache;
+	};
 
 	const snapshotModel = (ctx: ExtensionContext) => {
 		state.modelId = ctx.model?.id;
@@ -158,14 +166,23 @@ export default function tau(pi: ExtensionAPI) {
 	const rebuildLedger = (ctx: ExtensionContext) => {
 		state.ledger.reset();
 		let clock: CacheClock | undefined;
+		// Totals cover the whole session file, like pi's own footer; the cache clock follows the branch.
+		for (const entry of ctx.sessionManager.getEntries()) {
+			if (entry.type === "message" && entry.message.role === "assistant") state.ledger.add((entry.message as AssistantLike).usage);
+		}
 		for (const entry of ctx.sessionManager.getBranch()) {
 			if (entry.type === "message" && entry.message.role === "assistant") {
 				const message = entry.message as AssistantLike;
-				state.ledger.add(message.usage);
 				clock = nextCacheClock(clock, message.usage, message.timestamp ?? Date.now(), longRetention());
 			}
 		}
 		state.cacheClock = clock;
+		syncExtraUsage(ctx);
+	};
+
+	/** What pi's footer counts besides assistant messages: usage entries, tool results with usage, summaries. */
+	const syncExtraUsage = (ctx: ExtensionContext) => {
+		state.ledger.setExtra(extraUsage(ctx.sessionManager.getEntries()));
 	};
 
 	/** rpiv-todo's list as saved on the branch (session start, switch, tree navigation). */
@@ -191,9 +208,27 @@ export default function tau(pi: ExtensionAPI) {
 		if (left <= 0) return;
 		doneTimer = setTimeout(() => {
 			doneTimer = undefined;
+			if (disposed) return;
 			state.bump();
 		}, left + 100);
 		doneTimer.unref?.();
+	};
+
+	/** Finished background jobs leave the dock after a minute; redraw then, even if nothing else does. */
+	let tasksTimer: ReturnType<typeof setTimeout> | undefined;
+	const redrawWhenTasksExpire = () => {
+		if (tasksTimer) clearTimeout(tasksTimer);
+		tasksTimer = undefined;
+		const now = Date.now();
+		const ends = (bgTasks?.tasks ?? []).flatMap((t) => (t.status !== "running" && t.endTime !== undefined && now - t.endTime < FINISHED_VISIBLE_MS ? [t.endTime + FINISHED_VISIBLE_MS] : []));
+		if (ends.length === 0) return;
+		tasksTimer = setTimeout(() => {
+			tasksTimer = undefined;
+			if (disposed) return;
+			state.bump();
+			redrawWhenTasksExpire();
+		}, Math.min(...ends) - now + 100);
+		tasksTimer.unref?.();
 	};
 
 	const snapshotAll = (ctx: ExtensionContext) => {
@@ -274,8 +309,12 @@ export default function tau(pi: ExtensionAPI) {
 				}),
 			{ placement: "aboveEditor" },
 		);
-		ctx.ui.setEditorComponent(
-			(tui, editorTheme, keybindings) =>
+		// Another extension's editor (vim modes, ...) stays: Tau's own, from before a /reload, is replaced.
+		const existing = ctx.ui.getEditorComponent() as ((...args: never[]) => unknown) | undefined;
+		if (existing && !(existing as { tau?: boolean }).tau) {
+			ctx.ui.notify("tau: another extension set its own editor, so Tau keeps it (the border, labels and context bar are off).", "warning");
+		} else {
+			const factory: Parameters<typeof ctx.ui.setEditorComponent>[0] = (tui, editorTheme, keybindings) =>
 				new TauEditor(tui, editorTheme, keybindings, {
 					config: getConfig,
 					kit: () => getKit(ctx.ui.theme, config.preset, config.icons),
@@ -289,8 +328,10 @@ export default function tau(pi: ExtensionAPI) {
 						state.bump();
 					},
 					escapeArmedUntil: () => state.escArmedUntil,
-				}),
-		);
+				});
+			(factory as unknown as { tau: boolean }).tau = true;
+			ctx.ui.setEditorComponent(factory);
+		}
 		applyWorkingIndicator(ctx);
 	};
 
@@ -301,7 +342,7 @@ export default function tau(pi: ExtensionAPI) {
 		ctx.ui.setFooter(undefined);
 		ctx.ui.setWidget("tau-dock", undefined);
 		footerDataRef = undefined;
-		ctx.ui.setEditorComponent(undefined);
+		if ((ctx.ui.getEditorComponent() as { tau?: boolean } | undefined)?.tau) ctx.ui.setEditorComponent(undefined);
 		ctx.ui.setWorkingIndicator();
 		ctx.ui.setWorkingVisible(true);
 		unsubscribeFooter?.();
@@ -379,10 +420,9 @@ export default function tau(pi: ExtensionAPI) {
 
 	// ---- events ------------------------------------------------------------
 
-	pi.on("session_start", (_event, ctx) => {
+	/** Which tool calls sit side by side, from the saved branch (session start, tree navigation). */
+	const rebuildGroups = (ctx: ExtensionContext) => {
 		turnTimes = turnDurations(ctx.sessionManager.getEntries());
-		contextOverhead = undefined;
-		if (isTui(ctx)) startUsagePolling(ctx);
 		toolGroups.clear();
 		for (const entry of ctx.sessionManager.getBranch()) {
 			const e = entry as { type?: string; customType?: string; message?: { role?: string; content?: Array<{ type?: string; id?: string }> } };
@@ -392,6 +432,15 @@ export default function tau(pi: ExtensionAPI) {
 			// (memory steps are hidden, so they don't).
 			else if (e.type === "message" || (e.type === "custom" && e.customType === TURN_ENTRY)) toolGroups.breakRun();
 		}
+	};
+
+	pi.on("session_start", (_event, ctx) => {
+		disposed = false;
+		tuiMode = isTui(ctx);
+		memoryLoadedCache = undefined;
+		contextOverhead = undefined;
+		if (tuiMode) startUsagePolling(ctx);
+		rebuildGroups(ctx);
 		turnAt = undefined;
 		const loaded = loadConfig(configPath);
 		config = loaded.config;
@@ -417,8 +466,8 @@ export default function tau(pi: ExtensionAPI) {
 					state.bump();
 				},
 				now: () => Date.now(),
-				parentSessionFile: () => ctx.sessionManager.getSessionFile(),
-				contextWindow: (provider, model) => ctx.modelRegistry.find(provider, model)?.contextWindow,
+				parentSessionFile: () => (disposed ? undefined : ctx.sessionManager.getSessionFile()),
+				contextWindow: (provider, model) => (disposed ? undefined : ctx.modelRegistry.find(provider, model)?.contextWindow),
 			});
 			const f = fleet;
 			client.onStatus = (data) => f.status(data);
@@ -431,6 +480,7 @@ export default function tau(pi: ExtensionAPI) {
 				const services = running.filter(isService).length;
 				state.recap = { ...state.recap, services, jobs: running.length - services };
 				state.bump();
+				redrawWhenTasksExpire();
 				syncTicker();
 			});
 			bgTasks.start();
@@ -527,9 +577,15 @@ export default function tau(pi: ExtensionAPI) {
 	compactionHook.current = styleCompaction;
 
 	pi.on("session_shutdown", () => {
+		disposed = true;
 		if (compactionHook.current === styleCompaction) compactionHook.current = undefined;
 		stopUsagePolling();
 		stopTicker();
+		stopStreamListener();
+		if (doneTimer) clearTimeout(doneTimer);
+		doneTimer = undefined;
+		if (tasksTimer) clearTimeout(tasksTimer);
+		tasksTimer = undefined;
 		bgTasks?.dispose();
 		bgTasks = undefined;
 		subagents?.dispose();
@@ -543,6 +599,7 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_start", () => {
+		if (!tuiMode) return;
 		// The header is saved with the run's first assistant message, so it sits below the user's message.
 		turnAt = config.enabled ? Date.now() : undefined;
 		turnHeaderSaved = false;
@@ -554,7 +611,10 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("message_start", (event) => {
-		if (turnAt === undefined || turnHeaderSaved || (event.message as { role?: string }).role !== "assistant") return;
+		if (!tuiMode) return;
+		const started = event.message as { role?: string; content?: unknown; timestamp?: number };
+		if (started.role === "user") noteUserMessage(started);
+		if (turnAt === undefined || turnHeaderSaved || started.role !== "assistant") return;
 		turnHeaderSaved = true;
 		pi.appendEntry(TURN_ENTRY, { at: turnAt, model: state.modelId, provider: state.modelProvider } satisfies TurnData);
 	});
@@ -576,6 +636,7 @@ export default function tau(pi: ExtensionAPI) {
 		const message = event.message as AssistantLike;
 		if (message.role !== "assistant") {
 			if (message.role !== "toolResult") toolGroups.breakRun(); // the user's message or a notice sits between
+			else if ((event.message as { usage?: unknown }).usage) syncExtraUsage(ctx); // a subagent's or codemode's own spend
 			return;
 		}
 		const finished = event.message as { timestamp?: number; content?: Array<{ type?: string; id?: string }> };
@@ -602,7 +663,10 @@ export default function tau(pi: ExtensionAPI) {
 
 	// pi keeps idle prompt caches warm (cacheWarming, default "idle") by sending
 	// a refresh shortly before they expire. A refresh restarts the cache's clock.
-	pi.on("cache_warming_decision", (event) => {
+	pi.on("cache_warming_decision", (event, ctx) => {
+		if (disposed) return;
+		syncExtraUsage(ctx); // the previous refresh's usage entry is in the session by now
+		state.bump();
 		if (event.action !== "warm" || !state.cacheClock) return;
 		state.cacheClock = { ...state.cacheClock, activeAt: Date.now() };
 		state.bump();
@@ -610,6 +674,8 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_settled", (_event, ctx) => {
+		if (!tuiMode) return;
+		syncExtraUsage(ctx);
 		if (turnAt !== undefined && turnHeaderSaved) {
 			const durationMs = Date.now() - turnAt;
 			turnTimes.set(turnAt, durationMs);
@@ -628,11 +694,9 @@ export default function tau(pi: ExtensionAPI) {
 		snapshotModel(ctx);
 		snapshotContext(ctx);
 		showLimits(ctx);
-		void pollUsage(ctx);
+		if (tuiMode) void pollUsage(ctx);
 		state.bump();
 	});
-
-
 
 	pi.on("thinking_level_select", (_event, ctx) => {
 		snapshotModel(ctx);
@@ -652,6 +716,9 @@ export default function tau(pi: ExtensionAPI) {
 
 	pi.on("session_compact", (_event, ctx) => {
 		state.compactingSince = null;
+		// The compaction summary changes the fixed part of the context: measure it again at the next answer.
+		contextOverhead = undefined;
+		syncExtraUsage(ctx);
 		snapshotContext(ctx);
 		state.bump();
 		syncTicker();
@@ -664,6 +731,7 @@ export default function tau(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_tree", (_event, ctx) => {
+		rebuildGroups(ctx);
 		rebuildLedger(ctx);
 		snapshotTodos(ctx);
 		snapshotContext(ctx);
@@ -726,8 +794,15 @@ export default function tau(pi: ExtensionAPI) {
 	});
 	pi.registerEntryRenderer(TURN_END_ENTRY, () => undefined);
 
+	// One style object per kit, so the code-block cache in styleMarkdown keeps its hits between chunks.
+	const markdownStyles = new WeakMap<Kit, MarkdownStyle>();
 	const markdownStyle = (theme: Theme): MarkdownStyle => {
 		const kit = getKit(theme, config.preset, config.icons);
+		let style = markdownStyles.get(kit);
+		if (!style) markdownStyles.set(kit, (style = buildMarkdownStyle(theme, kit)));
+		return style;
+	};
+	const buildMarkdownStyle = (theme: Theme, kit: Kit): MarkdownStyle => {
 		const { paint, fx } = kit;
 		const nerd = kit.iconSet === "nerd";
 		return {
@@ -745,8 +820,43 @@ export default function tau(pi: ExtensionAPI) {
 			gap: kit.gap,
 		};
 	};
-	/** First-seen time of live user messages (pi gives timestamps only for restored ones). */
+	// pi gives timestamps only for restored user messages. A live one is announced by message_start with
+	// its time, just before it is drawn: the time is queued by text and taken by the draw that follows.
+	const MAX_USER_TIMES = 200;
+	const pendingUserTimes = new Map<string, number[]>();
+	/** The last time shown for a text, for later redraws of the same message. */
 	const userTimes = new Map<string, number>();
+	const textOf = (content: unknown): string | undefined =>
+		typeof content === "string"
+			? content
+			: Array.isArray(content)
+				? content.map((part: { type?: string; text?: string }) => (part?.type === "text" ? (part.text ?? "") : "")).join("")
+				: undefined;
+	const noteUserMessage = (message: { content?: unknown; timestamp?: number }) => {
+		const text = textOf(message.content);
+		if (text === undefined) return;
+		const queue = pendingUserTimes.get(text) ?? [];
+		queue.push(typeof message.timestamp === "number" ? message.timestamp : Date.now());
+		pendingUserTimes.delete(text);
+		pendingUserTimes.set(text, queue);
+		for (const key of pendingUserTimes.keys()) {
+			if (pendingUserTimes.size <= MAX_USER_TIMES) break;
+			pendingUserTimes.delete(key);
+		}
+	};
+	const userTimeOf = (text: string): number => {
+		const queued = pendingUserTimes.get(text)?.shift();
+		if (queued !== undefined) {
+			userTimes.set(text, queued);
+			if (userTimes.size > MAX_USER_TIMES) userTimes.delete(userTimes.keys().next().value!);
+			return queued;
+		}
+		const known = userTimes.get(text);
+		if (known !== undefined) return known;
+		const now = Date.now();
+		userTimes.set(text, now);
+		return now;
+	};
 	pi.registerMarkdownTransformer(
 		(markdown, { messageType, availableWidth, timestamp }) => {
 			if (!config.enabled || !themeOf) return markdown;
@@ -754,11 +864,8 @@ export default function tau(pi: ExtensionAPI) {
 			if (messageType === "assistant-thinking") return config.showThinking ? markdown : "";
 			const style = markdownStyle(themeOf());
 			if (messageType === "assistant") return styleMarkdown(markdown, availableWidth, style);
-			let at = timestamp ? Date.parse(timestamp) : userTimes.get(markdown);
-			if (at === undefined || Number.isNaN(at)) {
-				at = Date.now();
-				userTimes.set(markdown, at);
-			}
+			const saved = timestamp ? Date.parse(timestamp) : Number.NaN;
+			const at = Number.isNaN(saved) ? userTimeOf(markdown) : saved;
 			return userHeader(markdown, clockTime(at), style, availableWidth);
 		},
 		{ messageTypes: ["user", "assistant", "assistant-thinking"] },
@@ -818,18 +925,33 @@ export default function tau(pi: ExtensionAPI) {
 		updateUsageFile(provider, { limits: merged });
 		showLimits(ctx);
 	};
+	// The stream event that teaches the organisation is wanted once per request. A handler registered
+	// for the whole session makes pi emit an async event per streamed chunk, so it is added only
+	// while a response is waiting for it.
+	let stopStreamListenerFn: (() => void) | undefined;
+	const stopStreamListener = () => {
+		stopStreamListenerFn?.();
+		stopStreamListenerFn = undefined;
+	};
+	const listenForStream = () => {
+		if (stopStreamListenerFn || disposed) return;
+		stopStreamListenerFn = pi.on("provider_stream_event", (event, ctx) => {
+			if (!limitsRouter.stream(event.provider, event.model)) return;
+			stopStreamListener();
+			const org = limitsRouter.orgFor(event.provider);
+			if (org) updateUsageFile(event.provider, { org });
+			takeHeaderLimits(ctx);
+		});
+	};
 	pi.on("before_provider_request", (event) => {
+		stopStreamListener();
 		const model = (event.payload as { model?: unknown } | undefined)?.model;
 		limitsRouter.request(typeof model === "string" ? model : undefined, Date.now());
 	});
 	pi.on("after_provider_response", (event, ctx) => {
+		if (disposed) return;
 		if (limitsRouter.response(event.headers, Date.now())) takeHeaderLimits(ctx);
-	});
-	pi.on("provider_stream_event", (event, ctx) => {
-		if (!limitsRouter.stream(event.provider, event.model)) return;
-		const org = limitsRouter.orgFor(event.provider);
-		if (org) updateUsageFile(event.provider, { org });
-		takeHeaderLimits(ctx);
+		if (limitsRouter.awaitingStream) listenForStream();
 	});
 
 	/**
@@ -837,6 +959,7 @@ export default function tau(pi: ExtensionAPI) {
 	 * fresh reading, e.g. before a new window's first answer; quiet on any failure.
 	 */
 	const pollUsage = async (ctx: ExtensionContext) => {
+		if (disposed) return;
 		const provider = claudeSubscription(ctx);
 		if (!provider) return;
 		// Another window's reading first: shown at once, and maybe no need to ask.
@@ -852,7 +975,7 @@ export default function tau(pi: ExtensionAPI) {
 		updateUsageFile(provider, { askedAt: now });
 		try {
 			const token = await ctx.modelRegistry.getApiKeyForProvider(provider);
-			if (!token) return;
+			if (!token || disposed) return;
 			const response = await fetch(USAGE_URL, {
 				headers: { Authorization: `Bearer ${token}`, ...USAGE_HEADERS },
 				signal: AbortSignal.timeout(8_000),
@@ -864,7 +987,7 @@ export default function tau(pi: ExtensionAPI) {
 				return;
 			}
 			const reading = fromAnthropicUsage(await response.json(), Date.now());
-			if (!reading) return;
+			if (!reading || disposed) return;
 			const merged = mergeLimits(limitsByProvider.get(provider), reading);
 			limitsByProvider.set(provider, merged);
 			updateUsageFile(provider, { limits: merged });
@@ -904,7 +1027,9 @@ export default function tau(pi: ExtensionAPI) {
 		handler: async (ctx) => {
 			const f = fleet;
 			if (!f || !isTui(ctx)) {
-				pi.sendUserMessage("/subagents-fleet", { expandPromptTemplates: true }); // no TUI here: pi-subagents' text view
+				// Without the TUI inspector: pi-subagents' text view, when that package is loaded.
+				if (pi.getCommands().some((c) => c.name === "subagents-fleet")) pi.sendUserMessage("/subagents-fleet", { expandPromptTemplates: true });
+				else ctx.ui.notify("tau: the agent inspector needs the interactive terminal and pi-subagents", "warning");
 				return;
 			}
 			await openInspector(ctx, { fleet: f, config: getConfig, now: () => Date.now(), refresh: () => subagents?.refresh() });

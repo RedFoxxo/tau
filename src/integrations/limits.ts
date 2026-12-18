@@ -187,6 +187,11 @@ export class LimitsRouter {
 	private readonly orgs = new Map<string, string>();
 	private readonly readings = new Map<string, Limits>();
 
+	/** True between a response's headers and the stream event that names its provider. */
+	get awaitingStream(): boolean {
+		return this.pending !== undefined;
+	}
+
 	request(model: string | undefined, now: number): void {
 		this.open = this.open.filter((r) => now - r.at < OPEN_REQUEST_MS);
 		this.open.push({ model, at: now });

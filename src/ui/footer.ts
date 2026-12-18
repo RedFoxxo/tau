@@ -70,7 +70,9 @@ export class TauFooter {
 						: -1
 					: Math.floor(this.deps.now() / kit.spinner.intervalMs);
 		const armed = activity.kind === "working" && this.deps.wallNow() < state.escArmedUntil;
-		const key = `${state.version}|${width}|${branch}|${second}|${frame}|${armed}|${cacheSecond}|${config.preset}|${config.icons}`;
+		// The "↻h:mm" countdown of a nearly full limit window moves by the minute.
+		const minute = state.limits?.windows.some((w) => w.used >= 80) ? Math.floor(this.deps.wallNow() / 60_000) : -1;
+		const key = `${state.version}|${width}|${branch}|${second}|${frame}|${armed}|${cacheSecond}|${minute}|${config.preset}|${config.icons}`;
 		if (key === this.cacheKey) {
 			perf.hit("footer");
 			return this.cached;

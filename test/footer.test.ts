@@ -258,3 +258,15 @@ test("amber means 'act now': cost, branch and the compaction marker stay out of 
 	const bar = slimBar(kit, 20, 30, "ok", 60).styled;
 	assert.ok(!bar.includes(amber), "the compaction marker is not amber");
 });
+
+test("the reset countdown of a nearly full limit window moves on without another state change", () => {
+	const state = liveState();
+	state.limits = { observedAt: 1_000_000, windows: [{ key: "5h", used: 92, resetsAt: 1_000_000 + 48 * 60_000 }] };
+	let wall = 1_000_000;
+	const footer = footerFor(state, defaultConfig(), () => 0, undefined, () => wall);
+	const first = footer.render(200).map(plain).join("\n");
+	wall += 120_000;
+	const later = footer.render(200).map(plain).join("\n");
+	assert.match(first, /↻0:48/);
+	assert.match(later, /↻0:46/);
+});

@@ -50,6 +50,7 @@ export function footerFor(
 	config: TauConfig = defaultConfig(),
 	now = () => 0,
 	statuses: Map<string, string> = new Map([["bg", "⏵ 2 tasks"]]),
+	wallNow: () => number = () => 1_000_000,
 ) {
 	const footerData: FooterData = { getGitBranch: () => "main", getExtensionStatuses: () => statuses };
 	return new TauFooter(fakeTheme(), {
@@ -60,7 +61,7 @@ export function footerFor(
 		perf: new Perf(),
 		home: "/home/me",
 		now,
-		wallNow: () => 1_000_000,
+		wallNow,
 	});
 }
 
