@@ -335,13 +335,14 @@ naive footer, 500-message session              6.67 µs/render
 ## Development
 
 Clone the repository first: `link-pi`, `bench` and `preview` are development
-scripts and are not part of the installed package. Install TypeScript and the
-Node types with `npm install`; the pi packages come from your local pi
-(`link-pi`), not from npm.
+scripts and are not part of the installed package. `npm install` brings
+TypeScript, the Node types and pi's packages (for their types only; pi loads
+Tau with its own copies). To typecheck against your local pi instead, run
+`link-pi` after it.
 
 ```bash
-npm install         # typescript and @types/node
-npm run link-pi     # symlink pi's packages from your local pi install (no download)
+npm install         # typescript, @types/node, pi's packages for types
+npm run link-pi     # optional: symlink pi's packages from your local pi install
 npm run check       # typecheck + tests
 npm run bench       # render benchmark
 npm run preview -- nova nerd dark   # print the chrome in real colours, no pi needed

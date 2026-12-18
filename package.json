@@ -35,8 +35,8 @@
     "check": "npm run typecheck && npm test"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.10.0",
-    "@earendil-works/pi-tui": ">=1.10.0"
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
   },
   "pi": {
     "extensions": [
@@ -47,7 +47,9 @@
     "node": ">=22.18"
   },
   "devDependencies": {
-    "@types/node": ">=22.18.0",
-    "typescript": ">=5.8.0"
+    "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@earendil-works/pi-tui": "^1.10.0",
+    "@types/node": "^22.18.0",
+    "typescript": "^7.0.0"
   }
 }

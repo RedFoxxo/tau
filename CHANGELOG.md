@@ -25,8 +25,9 @@ Fixes from a review against pi 1.10.
 - Alt+A without the inspector falls back to `/subagents-fleet` only when
   pi-subagents is loaded. Another extension's editor is kept, with a warning.
 - `/tau keys` shows your expand key.
-- `peerDependencies` need pi 1.10 or later; `typescript` and `@types/node` are
-  declared as devDependencies; the package has repository metadata.
+- A fresh clone checks itself: `npm install && npm run check` brings
+  TypeScript, the Node types and pi's packages as devDependencies, and CI runs
+  it on every push. The package has repository metadata.
 - README: the three pi internals Tau uses, the entries it saves, the Alt+V
   clash on Windows and WSL.
 
